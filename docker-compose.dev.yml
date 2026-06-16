@@ -1,0 +1,94 @@
+services:
+  api:
+    build:
+      context: ./apps/server
+      dockerfile: Dockerfile.dev
+    command: >
+      sh -c "alembic -c alembic.ini upgrade head &&
+             uvicorn app.main:app --reload --host 0.0.0.0 --port 8000"
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/server/app
+          target: /app/app
+          initial_sync: true
+          ignore:
+            - __pycache__/
+            - "*.pyc"
+
+        - action: sync+restart
+          path: ./apps/server/alembic
+          target: /app/alembic
+          initial_sync: true
+
+        - action: sync+restart
+          path: ./apps/server/alembic.ini
+          target: /app/alembic.ini
+          initial_sync: true
+
+        - action: rebuild
+          path: ./apps/server/requirements.txt
+
+        - action: rebuild
+          path: ./apps/server/Dockerfile.dev
+
+  worker:
+    build:
+      context: ./apps/server
+      dockerfile: Dockerfile.dev
+    command: celery -A app.workers.celery_app worker --loglevel=info
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./apps/server/app
+          target: /app/app
+          initial_sync: true
+          ignore:
+            - __pycache__/
+            - "*.pyc"
+
+        - action: rebuild
+          path: ./apps/server/requirements.txt
+
+        - action: rebuild
+          path: ./apps/server/Dockerfile.dev
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile.dev
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api}
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api}
+      NEXT_TELEMETRY_DISABLED: "1"
+      WATCHPACK_POLLING: "true"
+    command: >
+      npm --workspace apps/web run dev -- --hostname 0.0.0.0 --port 3000
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/web
+          target: /app/apps/web
+          initial_sync: true
+          ignore:
+            - node_modules/
+            - .next/
+            - dist/
+            - coverage/
+            - test-results/
+            - tsconfig.tsbuildinfo
+            - tsconfig.e2e.tsbuildinfo
+
+        - action: rebuild
+          path: ./apps/web/package.json
+
+        - action: rebuild
+          path: ./package.json
+
+        - action: rebuild
+          path: ./package-lock.json
+
+        - action: rebuild
+          path: ./apps/web/Dockerfile.dev

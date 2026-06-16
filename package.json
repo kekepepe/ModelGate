@@ -6,6 +6,9 @@
     "apps/web"
   ],
   "scripts": {
+    "dev:docker": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up --watch",
+    "dev:docker:build": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build --watch",
+    "dev:docker:down": "docker compose -f docker-compose.yml -f docker-compose.dev.yml down",
     "web:dev": "npm --workspace apps/web run dev",
     "web:build": "npm --workspace apps/web run build",
     "web:lint": "npm --workspace apps/web run lint",
