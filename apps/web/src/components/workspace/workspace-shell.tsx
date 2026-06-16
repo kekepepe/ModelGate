@@ -2,10 +2,10 @@
 
 import { useCallback, useState } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { Plus, GitCompare, PanelLeft } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { ActionButton, SectionHeader, Surface } from "@/components/shell/surface";
 import { ApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 import { useWorkspaceQueries, tasks } from "./use-workspace-queries";
 import { ModeTabs } from "./mode-tabs";
@@ -21,12 +21,12 @@ export function WorkspaceShell() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [compareOpen, setCompareOpen] = useState(false);
   const [pendingTemplateParams, setPendingTemplateParams] = useState<{
     name: string;
     params: Record<string, string | number | boolean>;
   } | null>(null);
-  const [compareOpen, setCompareOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [showSidebar, setShowSidebar] = useState(true);
 
   const handleNewChat = useCallback(() => {
     q.resetWorkspace();
@@ -94,131 +94,132 @@ export function WorkspaceShell() {
           }
         }}
       />
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-8 gap-1"
+      <ActionButton
+        label="Compare"
+        tone="warning"
+        onClick={() => setCompareOpen(true)}
         disabled={
           !q.selectedModelId || q.availableModels.length < 2 || q.prompt.trim().length === 0
         }
-        onClick={() => setCompareOpen(true)}
-        title="Compare with other models"
-      >
-        <GitCompare className="h-3.5 w-3.5" />
-        Compare
-      </Button>
+      />
     </>
   );
 
   return (
-    <div className="relative flex min-h-full">
-      {sidebarOpen && (
-        <ConversationSidebar
-          activeConversationId={q.conversationId}
-          onSelect={handleSelectConversation}
-          onNewChat={handleNewChat}
+    <div className="space-y-4" data-testid="workspace-shell">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SectionHeader
+          label={`${tasks.find((t) => t.id === q.selectedTaskType)?.name ?? "Chat"} · ${q.availableModels.length} models`}
+          tone="signal"
         />
-      )}
-      <div className="flex flex-1 justify-center px-4 py-6">
-        <div className="pointer-events-none absolute inset-0 bg-[image:radial-gradient(circle,hsl(var(--border))_1px,transparent_1px)] bg-[size:24px_24px] opacity-40" />
-
-        <div className="relative w-full max-w-5xl space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                data-testid="sidebar-toggle"
-              >
-                <PanelLeft className="h-4 w-4" />
-              </Button>
-              <ModeTabs
-                tasks={tasks}
-                selectedTaskType={q.selectedTaskType}
-                onSelect={q.handleSelectTask}
-              />
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleNewChat}
-              data-testid="workspace-new-task"
-            >
-              <Plus className="mr-1 h-3.5 w-3.5" />
-              New Chat
-            </Button>
-          </div>
-
-          <ChatWorkspace
-            modelSlot={modelSlot}
-            paramsSlot={paramsSlot}
-            extraActionsSlot={extraActionsSlot}
+        <div className="flex items-center gap-2">
+          <ActionButton
+            label={showSidebar ? "Hide conversations" : "Show conversations"}
+            tone="muted"
+            onClick={() => setShowSidebar((value) => !value)}
           />
-
-          {q.runMutation.error ? (
-            <div
-              className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-              data-testid="workspace-run-error"
-            >
-              <div>{q.runMutation.error.message}</div>
-              {q.runMutation.error instanceof ApiError && q.runMutation.error.requestId ? (
-                <div className="mt-1 text-xs text-destructive/70">
-                  requestId: {q.runMutation.error.requestId}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {pendingTemplateParams ? (
-            <div className="flex items-center justify-between rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
-              <div>
-                Template <span className="font-medium">{pendingTemplateParams.name}</span>{" "}
-                recommends specific params. Apply them?
-              </div>
-              <div className="flex items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={() => setPendingTemplateParams(null)}>
-                  Dismiss
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    for (const [k, v] of Object.entries(pendingTemplateParams.params)) {
-                      q.setParam(k, v);
-                    }
-                    setPendingTemplateParams(null);
-                  }}
-                >
-                  Apply params
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
-          <CompareDrawer
-            open={compareOpen}
-            onClose={() => setCompareOpen(false)}
-            taskType={q.selectedTaskType}
-            prompt={q.prompt}
-            fileIds={q.files.map((f) => f.id)}
-            params={q.params}
-            availableModels={q.availableModels}
-            providers={q.providers}
-            initialModelIds={
-              q.selectedModelId
-                ? [
-                    q.selectedModelId,
-                    ...q.availableModels
-                      .filter((m) => m.id !== q.selectedModelId)
-                      .slice(0, 1)
-                      .map((m) => m.id),
-                  ]
-                : q.availableModels.slice(0, 2).map((m) => m.id)
-            }
+          <ActionButton
+            label="New Chat"
+            tone="execute"
+            onClick={handleNewChat}
           />
         </div>
       </div>
+
+      <div className={cn(
+        "grid gap-5",
+        showSidebar ? "xl:grid-cols-[240px_minmax(0,1fr)]" : "grid-cols-1",
+      )}>
+        {showSidebar ? (
+          <Surface className="overflow-hidden">
+            <ConversationSidebar
+              activeConversationId={q.conversationId}
+              onSelect={handleSelectConversation}
+              onNewChat={handleNewChat}
+            />
+          </Surface>
+        ) : null}
+
+        <Surface className="flex min-h-0 flex-col overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#d7e0ea] px-5 py-3">
+            <ModeTabs
+              tasks={tasks}
+              selectedTaskType={q.selectedTaskType}
+              onSelect={q.handleSelectTask}
+            />
+          </div>
+
+          <div className="flex-1 overflow-hidden">
+            <ChatWorkspace
+              modelSlot={modelSlot}
+              paramsSlot={paramsSlot}
+              extraActionsSlot={extraActionsSlot}
+            />
+          </div>
+        </Surface>
+      </div>
+
+      {q.runMutation.error ? (
+        <div
+          className="rounded-2xl border border-[#c9828a]/45 bg-[#c9828a]/14 px-4 py-3 text-sm text-[#9c5f67]"
+          data-testid="workspace-run-error"
+        >
+          <div>{q.runMutation.error.message}</div>
+          {q.runMutation.error instanceof ApiError && q.runMutation.error.requestId ? (
+            <div className="mt-1 text-xs text-[#9c5f67]/80">
+              requestId: {q.runMutation.error.requestId}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {pendingTemplateParams ? (
+        <Surface className="flex items-center justify-between px-4 py-3 text-xs">
+          <div>
+            Template <span className="font-semibold">{pendingTemplateParams.name}</span>{" "}
+            recommends specific params. Apply them?
+          </div>
+          <div className="flex items-center gap-2">
+            <ActionButton
+              label="Dismiss"
+              tone="muted"
+              onClick={() => setPendingTemplateParams(null)}
+            />
+            <ActionButton
+              label="Apply params"
+              tone="signal"
+              onClick={() => {
+                for (const [k, v] of Object.entries(pendingTemplateParams.params)) {
+                  q.setParam(k, v);
+                }
+                setPendingTemplateParams(null);
+              }}
+            />
+          </div>
+        </Surface>
+      ) : null}
+
+      <CompareDrawer
+        open={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        taskType={q.selectedTaskType}
+        prompt={q.prompt}
+        fileIds={q.files.map((f) => f.id)}
+        params={q.params}
+        availableModels={q.availableModels}
+        providers={q.providers}
+        initialModelIds={
+          q.selectedModelId
+            ? [
+                q.selectedModelId,
+                ...q.availableModels
+                  .filter((m) => m.id !== q.selectedModelId)
+                  .slice(0, 1)
+                  .map((m) => m.id),
+              ]
+            : q.availableModels.slice(0, 2).map((m) => m.id)
+        }
+      />
     </div>
   );
 }

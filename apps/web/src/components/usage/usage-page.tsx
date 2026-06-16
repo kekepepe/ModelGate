@@ -2,12 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import {
-  AlertOctagon,
-  CheckCircle2,
   ChevronRight,
-  DollarSign,
-  Hash,
-  Layers,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -26,8 +21,14 @@ import {
   YAxis,
 } from "recharts";
 
-import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
+import {
+  MetricCard,
+  SectionHeader,
+  StatusPill,
+  Surface,
+  type Tone,
+} from "@/components/shell/surface";
 import { getData } from "@/lib/api";
 
 // --- Types -----------------------------------------------------------------
@@ -159,18 +160,15 @@ const STATUS_LABELS: Record<string, string> = {
   running: "Running",
 };
 
-const STATUS_VARIANT: Record<
-  string,
-  "default" | "destructive" | "warning" | "info" | "secondary" | "outline"
-> = {
-  success: "default",
-  failed: "destructive",
+const STATUS_PILL_TONE: Record<string, Tone> = {
+  success: "execute",
+  failed: "failure",
   timeout: "warning",
   rate_limited: "warning",
-  invalid_params: "info",
-  invalid_api_key: "info",
-  cancelled: "secondary",
-  running: "outline",
+  invalid_params: "review",
+  invalid_api_key: "review",
+  cancelled: "muted",
+  running: "signal",
 };
 
 // --- Date range helpers ----------------------------------------------------
@@ -298,77 +296,76 @@ export function UsagePage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Usage"
-        description="Track API usage, cost, tokens, and request history across all providers."
-        action={
-          <DateRangeFilter
-            preset={preset}
-            custom={custom}
-            onPresetChange={setPreset}
-            onCustomChange={setCustom}
-          />
-        }
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SectionHeader label="Token & cost analytics" tone="signal" />
+        <DateRangeFilter
+          preset={preset}
+          custom={custom}
+          onPresetChange={setPreset}
+          onCustomChange={setCustom}
+        />
+      </div>
 
       {isError && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+        <div className="rounded-2xl border border-[#c9828a]/35 bg-[#c9828a]/10 px-4 py-3 text-sm text-[#9c5f67]">
           Failed to load usage data. Try refreshing or changing the date range.
         </div>
       )}
 
       <SummaryCards summary={summary} isLoading={summaryQuery.isLoading} />
 
-      <div className="rounded-lg border bg-card">
-        <div className="flex items-center justify-between border-b px-4 py-3">
+      <Surface>
+        <div className="flex items-center justify-between border-b border-[#d7e0ea] px-5 py-3">
           <h2 className="text-sm font-semibold">Daily Usage Trend</h2>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9aa7b4]">
             {daily.length} {daily.length === 1 ? "day" : "days"}
           </span>
         </div>
         <div className="p-4">
           <DailyTrendChart data={daily} isLoading={dailyQuery.isLoading} />
         </div>
-      </div>
+      </Surface>
 
-      <div className="rounded-lg border bg-card">
-        <div className="border-b px-4 py-3">
+      <Surface>
+        <div className="border-b border-[#d7e0ea] px-5 py-3">
           <h2 className="text-sm font-semibold">Provider × Model Usage</h2>
         </div>
         <div className="p-4">
           <UsageHeatmap data={models} isLoading={modelsQuery.isLoading} />
         </div>
-      </div>
+      </Surface>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-lg border bg-card">
-          <div className="border-b px-4 py-3">
+        <Surface>
+          <div className="border-b border-[#d7e0ea] px-5 py-3">
             <h2 className="text-sm font-semibold">Provider Distribution</h2>
           </div>
           <div className="p-4">
             <ProviderDistribution data={providers} isLoading={providersQuery.isLoading} />
           </div>
-        </div>
-        <div className="rounded-lg border bg-card">
-          <div className="flex items-center justify-between border-b px-4 py-3">
+        </Surface>
+        <Surface>
+          <div className="flex items-center justify-between border-b border-[#d7e0ea] px-5 py-3">
             <h2 className="text-sm font-semibold">Model Usage Ranking</h2>
-            <span className="text-xs text-muted-foreground">Top {models.length}</span>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9aa7b4]">
+              Top {models.length}
+            </span>
           </div>
           <div className="p-4">
             <ModelRanking data={models} isLoading={modelsQuery.isLoading} />
           </div>
-        </div>
+        </Surface>
       </div>
 
-      <div className="rounded-lg border bg-card">
-        <div className="flex items-center justify-between border-b px-4 py-3">
+      <Surface>
+        <div className="flex items-center justify-between border-b border-[#d7e0ea] px-5 py-3">
           <h2 className="text-sm font-semibold">Recent Request Logs</h2>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9aa7b4]">
             {logs.length} {logs.length === 1 ? "request" : "requests"}
           </span>
         </div>
         <RecentLogsTable data={logs} isLoading={logsQuery.isLoading} onSelect={setSelectedLogId} />
-      </div>
+      </Surface>
 
       {selectedLogId && (
         <RequestDetailDrawer logId={selectedLogId} onClose={() => setSelectedLogId(null)} />
@@ -380,7 +377,7 @@ export function UsagePage() {
       !providers.length &&
       !models.length &&
       !logs.length ? (
-        <div className="text-xs text-muted-foreground">Loading…</div>
+        <div className="text-xs text-[#9aa7b4]">Loading…</div>
       ) : null}
     </div>
   );
@@ -461,16 +458,20 @@ function SummaryCards({
   const successRate = summary?.successRate;
   const failed = summary?.failedRequests;
 
+  const failRate =
+    !isLoading && totalRequests && failed
+      ? `${((failed / totalRequests) * 100).toFixed(1)}% of total`
+      : "";
+
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       <MetricCard
-        icon={<Hash className="h-4 w-4" />}
         label="Total Requests"
         value={isLoading ? "—" : formatNumber(totalRequests ?? 0)}
         sub={!isLoading && totalRequests ? `${totalRequests} in range` : ""}
+        tone="signal"
       />
       <MetricCard
-        icon={<Layers className="h-4 w-4" />}
         label="Total Tokens"
         value={isLoading ? "—" : formatNumber(totalTokens ?? 0)}
         sub={
@@ -478,16 +479,15 @@ function SummaryCards({
             ? `${formatNumber(summary.inputTokens)} in / ${formatNumber(summary.outputTokens)} out`
             : ""
         }
+        tone="execute"
       />
       <MetricCard
-        icon={<DollarSign className="h-4 w-4" />}
         label="Total Cost"
         value={isLoading ? "—" : formatCost(cost ?? 0)}
         sub={!isLoading && (cost ?? 0) === 0 ? "Cost estimation pending" : !isLoading ? "USD" : ""}
-        muted={!isLoading && (cost ?? 0) === 0}
+        tone="review"
       />
       <MetricCard
-        icon={<CheckCircle2 className="h-4 w-4" />}
         label="Success Rate"
         value={isLoading ? "—" : formatPercent(successRate ?? 0)}
         sub={
@@ -495,44 +495,14 @@ function SummaryCards({
             ? `${totalRequests - (failed ?? 0)} / ${totalRequests}`
             : ""
         }
+        tone={(successRate ?? 0) >= 0.95 ? "execute" : (successRate ?? 0) >= 0.8 ? "warning" : "failure"}
       />
       <MetricCard
-        icon={<AlertOctagon className="h-4 w-4" />}
         label="Failed Requests"
         value={isLoading ? "—" : formatNumber(failed ?? 0)}
-        sub={
-          !isLoading && totalRequests && failed
-            ? `${((failed / totalRequests) * 100).toFixed(1)}% of total`
-            : ""
-        }
+        sub={failRate}
+        tone={(failed ?? 0) > 0 ? "failure" : "muted"}
       />
-    </div>
-  );
-}
-
-function MetricCard({
-  icon,
-  label,
-  value,
-  sub,
-  muted = false,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  sub: string;
-  muted?: boolean;
-}) {
-  return (
-    <div className="rounded-lg border bg-card p-4">
-      <div className="flex items-center gap-2 text-muted-foreground">
-        {icon}
-        <span className="text-xs font-medium">{label}</span>
-      </div>
-      <div className={`mt-2 text-2xl font-semibold ${muted ? "text-muted-foreground" : ""}`}>
-        {value}
-      </div>
-      {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
     </div>
   );
 }
@@ -1023,9 +993,10 @@ function RecentLogsTable({
               </td>
               <td className="px-3 py-2 text-xs">
                 {log.status ? (
-                  <Badge variant={STATUS_VARIANT[log.status] ?? "outline"} className="text-[10px]">
-                    {STATUS_LABELS[log.status] ?? log.status}
-                  </Badge>
+                  <StatusPill
+                    label={STATUS_LABELS[log.status] ?? log.status}
+                    tone={STATUS_PILL_TONE[log.status] ?? "muted"}
+                  />
                 ) : (
                   "—"
                 )}
@@ -1108,9 +1079,10 @@ function RequestDetailDrawer({ logId, onClose }: { logId: string; onClose: () =>
                   label="Status"
                   value={
                     log.status ? (
-                      <Badge variant={STATUS_VARIANT[log.status] ?? "outline"}>
-                        {STATUS_LABELS[log.status] ?? log.status}
-                      </Badge>
+                      <StatusPill
+                        label={STATUS_LABELS[log.status] ?? log.status}
+                        tone={STATUS_PILL_TONE[log.status] ?? "muted"}
+                      />
                     ) : (
                       "—"
                     )

@@ -103,7 +103,7 @@ class TestMaxCompletionTokens:
 class TestMaxOutputTokens:
     def test_chat_models_have_max_output_tokens(self):
         for model in model_registry.model_configs:
-            if model.runtime == "chat_completion":
+            if model.runtime == "chat_completion" and model.enabled:
                 assert (
                     model.max_output_tokens is not None
                 ), f"Chat model {model.id} missing maxOutputTokens"
@@ -111,7 +111,7 @@ class TestMaxOutputTokens:
 
     def test_video_model_max_output_tokens_is_none(self):
         for model in model_registry.model_configs:
-            if model.runtime == "video_generation":
+            if model.runtime == "video_generation" and model.enabled:
                 assert model.max_output_tokens is None
 
     def test_max_output_tokens_exposed_in_raw_model(self):

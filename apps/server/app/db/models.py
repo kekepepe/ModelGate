@@ -31,13 +31,17 @@ class Provider(Base):
     env_key: Mapped[str | None] = mapped_column(String)
     adapter: Mapped[str] = mapped_column(String, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    source: Mapped[str] = mapped_column(String, nullable=False, default="seed")
     metadata_json: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
-    __table_args__ = (Index("idx_providers_enabled", "enabled"),)
+    __table_args__ = (
+        Index("idx_providers_enabled", "enabled"),
+        Index("idx_providers_source", "source"),
+    )
 
 
 class ProviderSecret(Base):
@@ -71,6 +75,7 @@ class Model(Base):
     params_schema_id: Mapped[str | None] = mapped_column(ForeignKey("param_schemas.id"))
     is_async: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    source: Mapped[str] = mapped_column(String, nullable=False, default="seed")
     metadata_json: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -81,6 +86,7 @@ class Model(Base):
         Index("idx_models_provider_id", "provider_id"),
         Index("idx_models_enabled", "enabled"),
         Index("idx_models_runtime", "runtime"),
+        Index("idx_models_source", "source"),
         Index("idx_models_task_types", "task_types", postgresql_using="gin"),
         Index("idx_models_capabilities", "capabilities", postgresql_using="gin"),
     )

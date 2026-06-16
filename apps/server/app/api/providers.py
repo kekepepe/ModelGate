@@ -1,9 +1,12 @@
+import uuid
+
 import httpx
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, status
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.db.models import GenerationTask, Model as ModelRow, Provider, ProviderSecret, RequestLog, Run, UsageLog
 from app.db.session import get_db
 from app.providers.base import ChatInput, ChatMessage
 from app.providers.factory import create_chat_adapter
@@ -16,9 +19,90 @@ from app.services.provider_secrets import (
 
 router = APIRouter()
 
+ALLOWED_ADAPTERS = {"openai_compatible", "anthropic_compatible", "volcengine_seedance"}
+
 
 class ProviderKeyInput(BaseModel):
     apiKey: str = Field(min_length=8, max_length=8192)
+
+
+class CustomModelInput(BaseModel):
+    id: str | None = None
+    displayName: str = Field(min_length=1, max_length=128)
+    providerModelName: str = Field(min_length=1, max_length=256)
+    contextWindow: int | None = None
+    maxOutputTokens: int | None = None
+
+
+class CreateProviderInput(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    baseUrl: str = Field(min_length=1, max_length=512)
+    adapter: str = Field(min_length=1, max_length=64)
+    metadata: dict | None = None
+    models: list[CustomModelInput] = Field(default_factory=list)
+
+    @field_validator("adapter")
+    @classmethod
+    def _check_adapter(cls, value: str) -> str:
+        if value not in ALLOWED_ADAPTERS:
+            raise ValueError(
+                f"adapter must be one of {sorted(ALLOWED_ADAPTERS)}; got {value!r}"
+            )
+        return value
+
+
+class UpdateProviderInput(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    baseUrl: str | None = Field(default=None, min_length=1, max_length=512)
+    adapter: str | None = Field(default=None, min_length=1, max_length=64)
+    enabled: bool | None = None
+    metadata: dict | None = None
+
+    @field_validator("adapter")
+    @classmethod
+    def _check_adapter(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if value not in ALLOWED_ADAPTERS:
+            raise ValueError(
+                f"adapter must be one of {sorted(ALLOWED_ADAPTERS)}; got {value!r}"
+            )
+        return value
+
+
+def _schema_id_for_adapter(adapter: str) -> str:
+    if adapter == "anthropic_compatible":
+        return "anthropic_chat_v1"
+    # openai_compatible + volcengine_seedance both use the openai chat schema;
+    # volcengine_seedance is generation-only, not chat.
+    return "openai_chat_v1"
+
+
+def _make_user_id(prefix: str) -> str:
+    return f"user-{prefix}-{uuid.uuid4().hex[:12]}"
+
+
+def _has_references(db: Session, *, provider_id: str | None = None, model_id: str | None = None) -> bool:
+    for table, col in [
+        (Run, "provider_id"),
+        (Run, "model_id"),
+        (GenerationTask, "provider_id"),
+        (GenerationTask, "model_id"),
+        (RequestLog, "provider_id"),
+        (RequestLog, "model_id"),
+        (UsageLog, "provider_id"),
+        (UsageLog, "model_id"),
+    ]:
+        query = db.query(table)
+        if model_id is not None and col == "model_id":
+            query = query.filter(table.model_id == model_id)
+        elif provider_id is not None and col == "provider_id":
+            query = query.filter(table.provider_id == provider_id)
+        else:
+            continue
+        if query.first() is not None:
+            return True
+    return False
 
 
 def serialize_provider(provider: dict, db: Session | None = None) -> dict:
@@ -32,10 +116,12 @@ def serialize_provider(provider: dict, db: Session | None = None) -> dict:
         "enabled": provider["enabled"],
         "configured": bool(secret_source),
         "keySource": secret_source,
+        "baseUrl": provider.get("baseUrl", ""),
+        "source": provider.get("source", "seed"),
         "metadata": {
             key: value
             for key, value in (provider.get("metadata") or {}).items()
-            if key in {"protocols", "reservedForFutureVersion"}
+            if key in {"protocols", "reservedForFutureVersion", "description", "homepage"}
         },
     }
 
@@ -43,6 +129,215 @@ def serialize_provider(provider: dict, db: Session | None = None) -> dict:
 @router.get("")
 async def list_providers(db: Session = Depends(get_db)):
     return {"data": [serialize_provider(provider, db=db) for provider in model_registry.providers]}
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def create_provider(input_data: CreateProviderInput, db: Session = Depends(get_db)):
+    provider_id = _make_user_id("p")
+    runtime = "generation" if input_data.adapter == "volcengine_seedance" else "chat"
+    schema_id = _schema_id_for_adapter(input_data.adapter)
+    provider = Provider(
+        id=provider_id,
+        name=input_data.name,
+        base_url=input_data.baseUrl,
+        auth_type="bearer",
+        env_key=None,
+        adapter=input_data.adapter,
+        enabled=True,
+        source="user",
+        metadata_json=input_data.metadata or {},
+    )
+    db.add(provider)
+    db.flush()
+
+    created_models: list[ModelRow] = []
+    for m in input_data.models:
+        model_id = m.id or _make_user_id("m")
+        if db.get(ModelRow, model_id) is not None:
+            raise AppError(
+                "MODEL_ID_DUPLICATE",
+                f"Model id already exists: {model_id}",
+                status_code=409,
+            )
+        model = ModelRow(
+            id=model_id,
+            provider_id=provider_id,
+            official_model_name=m.providerModelName,
+            display_name=m.displayName,
+            category="custom",
+            runtime=runtime,
+            capabilities=["text"],
+            input_types=["text"],
+            output_types=["text"],
+            task_types=["chat"] if runtime == "chat" else ["generation"],
+            context_window=m.contextWindow,
+            params_schema_id=schema_id,
+            is_async=(runtime != "chat"),
+            enabled=True,
+            source="user",
+            metadata_json={"protocol": input_data.adapter, "providerModelName": m.providerModelName},
+        )
+        db.add(model)
+        created_models.append(model)
+
+    db.commit()
+    model_registry.invalidate()
+    fresh = {
+        "id": provider.id,
+        "name": provider.name,
+        "baseUrl": provider.base_url,
+        "authType": provider.auth_type,
+        "envKey": provider.env_key,
+        "adapter": provider.adapter,
+        "enabled": provider.enabled,
+        "source": provider.source,
+        "metadata": provider.metadata_json or {},
+    }
+    return {
+        "data": {
+            "provider": serialize_provider(fresh, db=db),
+            "models": [
+                {
+                    "id": m.id,
+                    "displayName": m.display_name,
+                    "providerModelName": m.official_model_name,
+                }
+                for m in created_models
+            ],
+        }
+    }
+
+
+@router.patch("/{provider_id}")
+async def update_provider(
+    provider_id: str, input_data: UpdateProviderInput, db: Session = Depends(get_db)
+):
+    provider = db.get(Provider, provider_id)
+    if provider is None:
+        raise AppError("PROVIDER_NOT_FOUND", f"Provider not found: {provider_id}", 404)
+    if provider.source != "user":
+        raise AppError(
+            "PROVIDER_SEED_PROTECTED",
+            "Seed providers cannot be modified. Create a custom provider instead.",
+            status_code=409,
+        )
+
+    if input_data.name is not None:
+        provider.name = input_data.name
+    if input_data.baseUrl is not None:
+        provider.base_url = input_data.baseUrl
+    if input_data.adapter is not None:
+        provider.adapter = input_data.adapter
+    if input_data.enabled is not None:
+        provider.enabled = input_data.enabled
+    if input_data.metadata is not None:
+        provider.metadata_json = input_data.metadata
+
+    db.commit()
+    model_registry.invalidate()
+    fresh = {
+        "id": provider.id,
+        "name": provider.name,
+        "baseUrl": provider.base_url,
+        "authType": provider.auth_type,
+        "envKey": provider.env_key,
+        "adapter": provider.adapter,
+        "enabled": provider.enabled,
+        "source": provider.source,
+        "metadata": provider.metadata_json or {},
+    }
+    return {"data": serialize_provider(fresh, db=db)}
+
+
+@router.delete("/{provider_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_provider(provider_id: str, db: Session = Depends(get_db)):
+    provider = db.get(Provider, provider_id)
+    if provider is None:
+        raise AppError("PROVIDER_NOT_FOUND", f"Provider not found: {provider_id}", 404)
+    if provider.source != "user":
+        raise AppError(
+            "PROVIDER_SEED_PROTECTED",
+            "Seed providers cannot be deleted.",
+            status_code=409,
+        )
+    if _has_references(db, provider_id=provider_id):
+        raise AppError(
+            "PROVIDER_IN_USE",
+            "Provider has historical runs / logs; cannot delete.",
+            status_code=409,
+        )
+
+    db.query(ModelRow).filter(
+        ModelRow.provider_id == provider_id, ModelRow.source == "user"
+    ).delete(synchronize_session=False)
+    db.query(ProviderSecret).filter(ProviderSecret.provider_id == provider_id).delete(
+        synchronize_session=False
+    )
+    db.delete(provider)
+    db.commit()
+    model_registry.invalidate()
+    return None
+
+
+@router.post("/{provider_id}/models", status_code=status.HTTP_201_CREATED)
+async def create_provider_models(
+    provider_id: str, models: list[CustomModelInput], db: Session = Depends(get_db)
+):
+    if not models:
+        raise AppError("PROVIDER_MODELS_EMPTY", "At least one model is required.", 422)
+    provider = db.get(Provider, provider_id)
+    if provider is None:
+        raise AppError("PROVIDER_NOT_FOUND", f"Provider not found: {provider_id}", 404)
+    if provider.source != "user":
+        raise AppError(
+            "PROVIDER_SEED_PROTECTED",
+            "Cannot add models to a seed provider. Create a custom provider instead.",
+            status_code=409,
+        )
+    runtime = "generation" if provider.adapter == "volcengine_seedance" else "chat"
+    schema_id = _schema_id_for_adapter(provider.adapter)
+
+    created: list[ModelRow] = []
+    for m in models:
+        model_id = m.id or _make_user_id("m")
+        if db.get(ModelRow, model_id) is not None:
+            raise AppError(
+                "MODEL_ID_DUPLICATE",
+                f"Model id already exists: {model_id}",
+                status_code=409,
+            )
+        row = ModelRow(
+            id=model_id,
+            provider_id=provider_id,
+            official_model_name=m.providerModelName,
+            display_name=m.displayName,
+            category="custom",
+            runtime=runtime,
+            capabilities=["text"],
+            input_types=["text"],
+            output_types=["text"],
+            task_types=["chat"] if runtime == "chat" else ["generation"],
+            context_window=m.contextWindow,
+            params_schema_id=schema_id,
+            is_async=(runtime != "chat"),
+            enabled=True,
+            source="user",
+            metadata_json={
+                "protocol": provider.adapter,
+                "providerModelName": m.providerModelName,
+            },
+        )
+        db.add(row)
+        created.append(row)
+
+    db.commit()
+    model_registry.invalidate()
+    return {
+        "data": [
+            {"id": m.id, "displayName": m.display_name, "providerModelName": m.official_model_name}
+            for m in created
+        ]
+    }
 
 
 @router.put("/{provider_id}/key")

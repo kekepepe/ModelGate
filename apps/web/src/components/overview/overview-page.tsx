@@ -1,14 +1,38 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Code2, FileText, MessageSquare, Sparkles, Video, WandSparkles, Play } from "lucide-react";
+import {
+  Code2,
+  FileText,
+  MessageSquare,
+  Sparkles,
+  Video,
+  WandSparkles,
+  Play,
+} from "lucide-react";
 import Link from "next/link";
 
 import { getData } from "@/lib/api";
 import type { ModelInfo, Provider, RunRecord } from "@/types/model";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/layout/page-header";
+import {
+  CapabilityCard,
+  MetricCard,
+  SectionHeader,
+  StatusPill,
+  Surface,
+  type Tone,
+} from "@/components/shell/surface";
+
+const STATUS_TONE: Record<string, Tone> = {
+  completed: "execute",
+  running: "signal",
+  failed: "failure",
+  pending: "muted",
+  cancelled: "muted",
+  validation_failed: "review",
+};
+
+const CAPABILITY_TONES: Tone[] = ["signal", "execute", "review", "warning", "failure", "muted"];
 
 export function OverviewPage() {
   const providersQuery = useQuery({
@@ -75,157 +99,168 @@ export function OverviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Overview"
-        description="Your local multi-model AI API workspace"
-        action={
-          <Link href="/workspace?taskType=chat">
-            <Button>
-              <Play className="mr-1.5 h-4 w-4" />
-              Open Playground
-            </Button>
-          </Link>
-        }
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SectionHeader label="Workspace at a glance" tone="signal" />
+        <Link
+          href="/workspace?taskType=chat"
+          className="inline-flex h-9 items-center gap-2 rounded-xl border border-[#6fafb9]/45 bg-[#6fafb9]/14 px-4 text-xs font-semibold text-[#3f7f87]"
+        >
+          <Play className="h-3.5 w-3.5" />
+          Open Playground
+        </Link>
+      </div>
 
-      {/* Stats row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
+        <MetricCard
           label="Providers"
           value={String(providers.length)}
           sub={`${configuredProviders} configured`}
+          tone="signal"
         />
-        <StatCard label="Models" value={String(enabledModels)} sub={`${models.length} total`} />
-        <StatCard
+        <MetricCard
+          label="Models"
+          value={String(enabledModels)}
+          sub={`${models.length} total`}
+          tone="execute"
+        />
+        <MetricCard
           label="Total Runs"
           value={String(runs.length)}
           sub={`${completedRuns} completed`}
+          tone="review"
         />
-        <StatCard
+        <MetricCard
           label="Failures"
           value={String(failedRuns)}
           sub={
-            runs.length > 0 ? `${((failedRuns / runs.length) * 100).toFixed(1)}% rate` : "0% rate"
+            runs.length > 0
+              ? `${((failedRuns / runs.length) * 100).toFixed(1)}% rate`
+              : "0% rate"
           }
+          tone={failedRuns > 0 ? "failure" : "muted"}
         />
       </div>
 
-      {/* Capability cards */}
       <div>
-        <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Capabilities</h2>
+        <div className="mb-3">
+          <SectionHeader label="Capabilities" tone="execute" />
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {capabilityCards.map((card) => {
+          {capabilityCards.map((card, index) => {
             const Icon = card.icon;
             const disabled = card.title === "Generation" || card.title === "Video Understanding";
             return (
               <Link
                 key={card.title}
                 href={disabled ? "#" : card.href}
-                className={`group rounded-lg border bg-card p-4 transition ${disabled ? "opacity-50 cursor-not-allowed" : "hover:border-primary/40 hover:shadow-sm"}`}
+                className={
+                  "block transition " +
+                  (disabled ? "cursor-not-allowed opacity-50" : "hover:-translate-y-0.5")
+                }
+                aria-disabled={disabled}
               >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary/10">
-                    <Icon className="h-4 w-4 text-primary" />
-                  </div>
-                  <div>
-                    <div className="text-sm font-medium">{card.title}</div>
-                    <div className="text-xs text-muted-foreground">{card.desc}</div>
-                  </div>
-                </div>
+                <CapabilityCard
+                  title={card.title}
+                  sub={card.desc}
+                  icon={Icon}
+                  tone={CAPABILITY_TONES[index % CAPABILITY_TONES.length]}
+                />
               </Link>
             );
           })}
         </div>
       </div>
 
-      {/* Provider status + Recent activity */}
       <div className="grid gap-4 lg:grid-cols-2">
-        {/* Provider status */}
-        <div className="rounded-lg border bg-card">
-          <div className="border-b px-4 py-3">
+        <Surface>
+          <div className="flex items-center justify-between border-b border-[#d7e0ea] px-5 py-3">
             <h2 className="text-sm font-semibold">Provider Status</h2>
+            <Link
+              href="/api-keys"
+              className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#3f7f87]"
+            >
+              Manage →
+            </Link>
           </div>
-          <div className="divide-y">
+          <div className="divide-y divide-[#d7e0ea]">
             {providers.length > 0 ? (
-              providers.map((provider) => (
-                <div key={provider.id} className="flex items-center justify-between px-4 py-3">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`h-2 w-2 rounded-full ${provider.configured ? "bg-emerald-500" : "bg-amber-500"}`}
-                    />
-                    <div>
-                      <div className="text-sm font-medium">{provider.name}</div>
-                      <div className="text-xs text-muted-foreground">{provider.adapter}</div>
+              providers.slice(0, 8).map((provider) => {
+                const tone: Tone = provider.configured
+                  ? provider.keySource === "local"
+                    ? "execute"
+                    : "signal"
+                  : "warning";
+                const keyLabel = provider.configured
+                  ? provider.keySource === "local"
+                    ? "Local key"
+                    : "Env var"
+                  : "No key";
+                return (
+                  <div
+                    key={provider.id}
+                    className="flex items-center justify-between px-5 py-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#d7e0ea] bg-[#f2f6fa] text-[10px] font-bold text-[#3f7f87]">
+                        {provider.name.slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold" title={provider.name}>
+                          {provider.name}
+                        </div>
+                        <div className="mt-0.5 truncate text-[10px] uppercase tracking-[0.12em] text-[#9aa7b4]">
+                          {provider.adapter}
+                        </div>
+                      </div>
                     </div>
+                    <StatusPill label={keyLabel} tone={tone} />
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={provider.enabled ? "success" : "secondary"}>
-                      {provider.enabled ? "Enabled" : "Disabled"}
-                    </Badge>
-                    <Badge variant={provider.configured ? "info" : "warning"}>
-                      {provider.configured
-                        ? provider.keySource === "local"
-                          ? "Local"
-                          : "Env"
-                        : "No Key"}
-                    </Badge>
-                  </div>
-                </div>
-              ))
+                );
+              })
             ) : (
-              <div className="p-4 text-sm text-muted-foreground">No providers registered.</div>
+              <div className="p-5 text-sm text-[#667785]">No providers registered.</div>
             )}
           </div>
-        </div>
+        </Surface>
 
-        {/* Recent runs */}
-        <div className="rounded-lg border bg-card">
-          <div className="border-b px-4 py-3">
+        <Surface>
+          <div className="flex items-center justify-between border-b border-[#d7e0ea] px-5 py-3">
             <h2 className="text-sm font-semibold">Recent Runs</h2>
+            <Link
+              href="/history"
+              className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#3f7f87]"
+            >
+              View all →
+            </Link>
           </div>
-          <div className="divide-y">
+          <div className="divide-y divide-[#d7e0ea]">
             {recentRuns.length > 0 ? (
-              recentRuns.map((run) => (
-                <div key={run.id} className="flex items-center justify-between px-4 py-3">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-mono text-xs">{run.id}</div>
-                    <div className="mt-0.5 text-xs text-muted-foreground">
-                      {run.taskType} / {run.modelId}
-                    </div>
-                  </div>
-                  <Badge
-                    variant={
-                      run.status === "completed"
-                        ? "success"
-                        : run.status === "running"
-                          ? "info"
-                          : run.status === "failed"
-                            ? "destructive"
-                            : "secondary"
-                    }
+              recentRuns.map((run) => {
+                const statusTone: Tone =
+                  STATUS_TONE[run.status] ?? "muted";
+                return (
+                  <div
+                    key={run.id}
+                    className="flex items-center justify-between px-5 py-3"
                   >
-                    {run.status}
-                  </Badge>
-                </div>
-              ))
+                    <div className="min-w-0">
+                      <div className="truncate font-mono text-xs text-[#17212b]">{run.id}</div>
+                      <div className="mt-0.5 text-[10px] uppercase tracking-[0.12em] text-[#9aa7b4]">
+                        {run.taskType} · {run.modelId}
+                      </div>
+                    </div>
+                    <StatusPill label={run.status} tone={statusTone} />
+                  </div>
+                );
+              })
             ) : (
-              <div className="p-4 text-sm text-muted-foreground">
+              <div className="p-5 text-sm text-[#667785]">
                 No runs yet. Try the Playground!
               </div>
             )}
           </div>
-        </div>
+        </Surface>
       </div>
-    </div>
-  );
-}
-
-function StatCard({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return (
-    <div className="rounded-lg border bg-card p-4">
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <div className="mt-1 text-2xl font-semibold">{value}</div>
-      <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>
     </div>
   );
 }

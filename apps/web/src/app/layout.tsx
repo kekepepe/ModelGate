@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { QueryProvider } from "@/components/providers/query-provider";
-import { AppShell } from "@/components/layout/app-shell";
+import { RedesignShell } from "@/components/shell/redesign-shell";
 
 export const metadata: Metadata = {
   title: "ModelGate",
@@ -13,7 +13,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="zh-CN">
       <body>
         <QueryProvider>
-          <AppShell>{children}</AppShell>
+          <RedesignShell>{children}</RedesignShell>
         </QueryProvider>
       </body>
     </html>

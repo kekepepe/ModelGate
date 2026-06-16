@@ -3,10 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Loader2, Trash2 } from "lucide-react";
+import { Loader2, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
 import {
   Dialog,
   DialogContent,
@@ -15,22 +14,31 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  ActionButton,
+  MetricCard,
+  SectionHeader,
+  StatusPill,
+  Surface,
+  type Tone,
+} from "@/components/shell/surface";
 import { ProjectCreateModal } from "@/components/projects/project-create-modal";
 import { projectApi, type ProjectRunStatus, type ProjectRunView } from "@/lib/api";
 
-function statusToTone(status: ProjectRunStatus): StatusTone {
+function statusToTone(status: ProjectRunStatus): Tone {
   switch (status) {
     case "running":
     case "pending":
-      return "running";
+      return "signal";
     case "awaiting_approval":
-      return "warn";
+      return "warning";
     case "completed":
-      return "ready";
+      return "execute";
     case "failed":
     case "budget_exceeded":
     case "cancelled":
-      return "failed";
+    case "validation_failed":
+      return "failure";
     default:
       return "muted";
   }
@@ -80,88 +88,114 @@ export default function ProjectsPage() {
     },
   });
 
+  const runs = data ?? [];
+  const activeCount = runs.filter(
+    (r) => r.status === "running" || r.status === "pending" || r.status === "awaiting_approval",
+  ).length;
+  const completedCount = runs.filter((r) => r.status === "completed").length;
+  const failedCount = runs.filter(
+    (r) =>
+      r.status === "failed" ||
+      r.status === "budget_exceeded" ||
+      r.status === "cancelled" ||
+      r.status === "validation_failed",
+  ).length;
+
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Project Mode</h1>
-          <p className="text-sm text-muted-foreground">
-            Multi-agent orchestration: Intake → Planner → Workers → Supervisor → Integrator
-          </p>
-        </div>
-        <Button onClick={() => setCreateOpen(true)} data-testid="new-project-button">
-          <Plus className="mr-2 h-4 w-4" />
-          New project run
-        </Button>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SectionHeader label="Project runs" tone="signal" />
+        <ActionButton
+          label="New project run"
+          tone="signal"
+          onClick={() => setCreateOpen(true)}
+        />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard label="Total" value={String(runs.length)} sub="All runs" tone="signal" />
+        <MetricCard label="Active" value={String(activeCount)} sub="Running or awaiting" tone="warning" />
+        <MetricCard label="Completed" value={String(completedCount)} sub="Finished" tone="execute" />
+        <MetricCard
+          label="Failed"
+          value={String(failedCount)}
+          sub="Failed / cancelled / budget"
+          tone={failedCount > 0 ? "failure" : "muted"}
+        />
       </div>
 
       {isLoading && (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Surface className="flex items-center gap-2 p-5 text-sm text-[#667785]">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading project runs…
-        </div>
+        </Surface>
       )}
 
-      {data && data.length === 0 && (
-        <div className="rounded-lg border border-dashed p-12 text-center text-sm text-muted-foreground">
-          No project runs yet. Click &quot;New project run&quot; to start.
-        </div>
+      {runs.length === 0 && !isLoading && (
+        <Surface className="p-10 text-center text-sm text-[#667785]">
+          No project runs yet. Click <span className="font-semibold">New project run</span> to start.
+        </Surface>
       )}
 
-      {data && data.length > 0 && (
-        <div className="overflow-hidden rounded-lg border bg-card" data-testid="project-list">
-          <table className="w-full">
-            <thead className="border-b bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 text-left">Title</th>
-                <th className="px-4 py-3 text-left">Status</th>
-                <th className="px-4 py-3 text-left">Goal</th>
-                <th className="px-4 py-3 text-left">Created</th>
-                <th className="px-4 py-3 text-left">Tokens</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y text-sm">
-              {data.map((pr) => (
-                <tr key={pr.id} className="hover:bg-muted/30">
-                  <td className="px-4 py-3">
-                    <Link
-                      href={`/projects/${pr.id}`}
-                      className="font-medium text-foreground hover:underline"
-                      data-testid="project-link"
-                    >
-                      {pr.title || pr.goal.slice(0, 40)}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusPill tone={statusToTone(pr.status)}>
-                      {pr.status.replace("_", " ")}
-                    </StatusPill>
-                  </td>
-                  <td className="px-4 py-3 max-w-md truncate text-muted-foreground">{pr.goal}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{formatDate(pr.createdAt)}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{pr.usage?.tokensUsed ?? "—"}</td>
-                  <td className="px-4 py-3 text-right">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setListDeleteError(null);
-                        setPendingDelete(pr);
-                      }}
-                      data-testid={`project-delete-${pr.id}`}
-                      className="text-destructive hover:text-destructive"
-                      aria-label={`Delete ${pr.title || pr.goal}`}
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </Button>
-                  </td>
+      {runs.length > 0 && (
+        <Surface>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm" data-testid="project-list">
+              <thead className="bg-[#f2f6fa] text-[10px] uppercase tracking-[0.12em] text-[#9aa7b4]">
+                <tr>
+                  <th className="px-5 py-3 font-semibold">Title</th>
+                  <th className="px-5 py-3 font-semibold">Status</th>
+                  <th className="px-5 py-3 font-semibold">Goal</th>
+                  <th className="px-5 py-3 font-semibold">Created</th>
+                  <th className="px-5 py-3 font-semibold">Tokens</th>
+                  <th className="px-5 py-3 text-right font-semibold">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-[#d7e0ea]">
+                {runs.map((pr) => (
+                  <tr
+                    key={pr.id}
+                    className="odd:bg-white even:bg-[#f7f9fc] hover:bg-[#f2f6fa]/60"
+                  >
+                    <td className="px-5 py-3">
+                      <Link
+                        href={`/projects/${pr.id}`}
+                        className="font-semibold text-[#17212b] hover:underline"
+                        data-testid="project-link"
+                      >
+                        {pr.title || pr.goal.slice(0, 40)}
+                      </Link>
+                    </td>
+                    <td className="px-5 py-3">
+                      <StatusPill label={pr.status.replace("_", " ")} tone={statusToTone(pr.status)} />
+                    </td>
+                    <td className="max-w-md truncate px-5 py-3 text-[#667785]">{pr.goal}</td>
+                    <td className="px-5 py-3 text-[#667785]">{formatDate(pr.createdAt)}</td>
+                    <td className="px-5 py-3 text-[#667785]">
+                      {pr.usage?.tokensUsed ?? "—"}
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setListDeleteError(null);
+                          setPendingDelete(pr);
+                        }}
+                        data-testid={`project-delete-${pr.id}`}
+                        className="text-[#9c5f67] hover:text-[#9c5f67]"
+                        aria-label={`Delete ${pr.title || pr.goal}`}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Surface>
       )}
 
       <ProjectCreateModal
@@ -193,7 +227,7 @@ export default function ProjectsPage() {
             </DialogDescription>
           </DialogHeader>
           {listDeleteError && (
-            <p className="text-sm text-destructive" data-testid="list-delete-error">
+            <p className="text-sm text-[#9c5f67]" data-testid="list-delete-error">
               {listDeleteError}
             </p>
           )}

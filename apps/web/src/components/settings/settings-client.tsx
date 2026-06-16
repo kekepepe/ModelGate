@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { KeyRound, ArrowRight, Download, Trash2 } from "lucide-react";
+import { KeyRound, ArrowRight } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/layout/page-header";
+import { ActionButton, SectionHeader, Surface } from "@/components/shell/surface";
 
 import { ExportModal } from "./export-modal";
 import { DeleteModal } from "./delete-modal";
@@ -16,40 +15,46 @@ export function SettingsClient() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Settings" description="ModelGate workspace preferences." />
+      <SectionHeader label="Workspace preferences" tone="signal" />
 
-      <div className="rounded-lg border bg-card p-5">
-        <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <KeyRound className="h-4 w-4 text-primary" />
-          Provider API Keys
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Provider API key management has moved to its own page.
-        </p>
-        <Button asChild size="sm" className="mt-4">
-          <Link href="/api-keys" className="flex items-center gap-2">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Surface className="p-5">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-[#17212b]">
+            <KeyRound className="h-4 w-4 text-[#3f7f87]" />
+            Provider API Keys
+          </h2>
+          <p className="mt-2 text-sm text-[#667785]">
+            Provider API key management has moved to its own page. Add new custom providers,
+            configure keys, and run connection tests in one place.
+          </p>
+          <Link
+            href="/api-keys"
+            className="mt-4 inline-flex h-9 items-center gap-2 rounded-xl border border-[#6fafb9]/45 bg-[#6fafb9]/14 px-4 text-xs font-semibold text-[#3f7f87]"
+          >
             Open API Keys
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
-        </Button>
-      </div>
+        </Surface>
 
-      <div className="rounded-lg border bg-card p-5">
-        <h2 className="text-sm font-semibold">Privacy & Data</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Export or delete your local workspace data. API keys are never exported and always
-          preserved on delete.
-        </p>
-        <div className="mt-4 flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => setExportOpen(true)}>
-            <Download className="mr-1.5 h-3.5 w-3.5" />
-            Export Data
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setDeleteOpen(true)}>
-            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-            Delete Local Data
-          </Button>
-        </div>
+        <Surface className="p-5">
+          <h2 className="text-sm font-semibold text-[#17212b]">Privacy &amp; Data</h2>
+          <p className="mt-2 text-sm text-[#667785]">
+            Export or delete your local workspace data. API keys are never exported and always
+            preserved on delete.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <ActionButton
+              label="Export data"
+              tone="signal"
+              onClick={() => setExportOpen(true)}
+            />
+            <ActionButton
+              label="Delete local data"
+              tone="failure"
+              onClick={() => setDeleteOpen(true)}
+            />
+          </div>
+        </Surface>
       </div>
 
       <ExportModal open={exportOpen} onOpenChange={setExportOpen} />

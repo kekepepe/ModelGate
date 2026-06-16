@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 
-import { ApiKeysClient } from "@/components/api-keys/api-keys-client";
+import { ApiKeysPage } from "@/components/api-keys/api-keys-page";
 
-export default function ApiKeysPage() {
+export default function ApiKeysPageRoute() {
   return (
     <Suspense fallback={null}>
-      <ApiKeysClient />
+      <ApiKeysPage />
     </Suspense>
   );
 }

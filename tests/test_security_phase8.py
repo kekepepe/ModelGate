@@ -44,7 +44,12 @@ def test_provider_and_model_api_do_not_expose_internal_urls_or_keys() -> None:
     provider = providers_response.json()["data"][0]
     model = models_response.json()["data"][0]
 
-    assert "baseUrl" not in provider
+    # baseUrl is the public API endpoint (e.g. https://api.openai.com/v1) — the
+    # V3.7 redesign surfaces it on provider cards so users can see where their
+    # custom providers point. Internal file paths, secrets, env vars, and
+    # auth headers must still not leak.
+    assert "baseUrl" in provider  # explicitly exposed since V3.7
+    assert isinstance(provider["baseUrl"], str)
     assert "anthropicBaseUrl" not in provider.get("metadata", {})
     assert "openaiBaseUrl" not in provider.get("metadata", {})
     assert isinstance(provider["configured"], bool)
