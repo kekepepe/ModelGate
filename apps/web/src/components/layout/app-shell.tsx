@@ -33,6 +33,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }));
 
   const base = pathname.split("?")[0];
+  if (base.startsWith("/ui-redesign")) {
+    return <>{children}</>;
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
