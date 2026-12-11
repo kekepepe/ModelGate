@@ -11,13 +11,14 @@ import type { Provider, RequestLog, RunRecord } from "@/types/model";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { MetricCard, SectionHeader, StatusPill, Surface, type Tone } from "@/components/shell/surface";
+import { Pagination } from "@/components/ui/pagination";
 
 type ActivityEntry = {
   id: string;
@@ -44,6 +45,8 @@ export function ActivityPage() {
   const [providerFilter, setProviderFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 20;
 
   const compareGroupId = searchParams.get("compareGroupId");
 
@@ -145,6 +148,13 @@ export function ActivityPage() {
     return r;
   }, [entries, search, statusFilter, typeFilter, providerFilter, compareGroupId]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, typeFilter, providerFilter]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
   const rerunMutation = useMutation({
     mutationFn: (run: RunRecord) =>
       postData<RunRecord>("/chat/runs", {
@@ -213,7 +223,7 @@ export function ActivityPage() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid gap-4">
         <Surface className="flex flex-col">
           <div className="flex flex-wrap items-center gap-2 border-b border-[#d7e0ea] px-5 py-3">
             <Input
@@ -312,7 +322,7 @@ export function ActivityPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#d7e0ea]">
-                {filtered.slice(0, 100).map((entry) => (
+                {paged.map((entry) => (
                   <tr
                     key={entry.id}
                     className="h-11 odd:bg-white even:bg-[#f7f9fc] hover:bg-[#f2f6fa]/60"
@@ -357,15 +367,14 @@ export function ActivityPage() {
               No activity entries match your filters.
             </div>
           ) : null}
-        </Surface>
-
-        <div className="space-y-4">
-          <FailureDiagnosisCard
-            entry={selected}
-            providerNameById={providerNameById}
-            onClear={() => setSelected(null)}
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            total={filtered.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPage}
           />
-        </div>
+        </Surface>
       </div>
 
       <DetailDrawer
@@ -422,21 +431,21 @@ function DetailDrawer({
   const log = entry?.type === "request" ? (entry.raw as RequestLog) : null;
 
   return (
-    <Sheet
+    <Dialog
       open={open}
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
     >
-      <SheetContent side="right" className="w-[480px] overflow-y-auto sm:w-[520px]">
-        <SheetHeader>
-          <SheetTitle>{entry?.type === "run" ? "Run details" : "Request log"}</SheetTitle>
-          <SheetDescription className="font-mono text-xs">{entry?.id}</SheetDescription>
-        </SheetHeader>
+      <DialogContent className="max-w-4xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{entry?.type === "run" ? "Run details" : "Request log"}</DialogTitle>
+          <DialogDescription className="font-mono text-xs">{entry?.id}</DialogDescription>
+        </DialogHeader>
 
         {entry ? (
-          <div className="mt-6 space-y-4 text-sm">
-            <div className="flex flex-wrap gap-2">
+          <div className="mt-4 space-y-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
               <StatusPill label={titleCase(entry.status)} tone={statusTone(entry.status)} />
               <span className="text-xs text-muted-foreground">{entry.task}</span>
               <span className="text-xs text-muted-foreground">
@@ -450,7 +459,7 @@ function DetailDrawer({
             {run ? <RunDetail run={run} /> : null}
             {log ? <LogDetail log={log} /> : null}
 
-            <div className="flex flex-wrap gap-2 pt-2">
+            <div className="flex flex-wrap gap-2 pt-1">
               {run ? (
                 <Button size="sm" onClick={() => onRerun(run)} disabled={rerunPending}>
                   <RotateCcw className="mr-1 h-3.5 w-3.5" />
@@ -491,14 +500,14 @@ function DetailDrawer({
             ) : null}
           </div>
         ) : null}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 function RunDetail({ run }: { run: RunRecord }) {
   return (
-    <div className="space-y-3">
+    <div className="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)]">
       <Section title="Summary">
         <DetailRow label="Run ID" value={run.id} copyable />
         <DetailRow label="Task type" value={run.taskType} />
@@ -512,16 +521,18 @@ function RunDetail({ run }: { run: RunRecord }) {
           <DetailRow label="Details" value={run.errorMessage} />
         ) : null}
       </Section>
-      <Block label="Input" value={run.input} />
-      <Block label="Params" value={run.params} />
-      <Block label="Output" value={run.output} />
+      <div className="grid gap-3 md:grid-cols-3">
+        <Block label="Input" value={run.input} />
+        <Block label="Params" value={run.params} />
+        <Block label="Output" value={run.output} />
+      </div>
     </div>
   );
 }
 
 function LogDetail({ log }: { log: RequestLog }) {
   return (
-    <div className="space-y-3">
+    <div className="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)]">
       <Section title="Summary">
         <DetailRow label="Log ID" value={log.id} copyable />
         <DetailRow label="Provider" value={log.providerId} />
@@ -542,8 +553,10 @@ function LogDetail({ log }: { log: RequestLog }) {
         ) : null}
         {log.createdAt ? <DetailRow label="Time" value={log.createdAt} /> : null}
       </Section>
-      <Block label="Request" value={log.request} />
-      <Block label="Response" value={log.response} />
+      <div className="grid gap-3 md:grid-cols-2">
+        <Block label="Request" value={log.request} />
+        <Block label="Response" value={log.response} />
+      </div>
     </div>
   );
 }
@@ -601,7 +614,7 @@ function Block({ label, value }: { label: string; value: unknown }) {
       <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
         {label}
       </div>
-      <pre className="max-h-48 overflow-auto rounded-md bg-muted/50 p-3 text-[11px] leading-relaxed">
+      <pre className="max-h-32 overflow-auto rounded-md bg-muted/50 p-2 text-[11px] leading-relaxed">
         {text}
       </pre>
     </div>
@@ -642,70 +655,4 @@ function formatTime(value: string) {
   }
 }
 
-/* ── Failure diagnosis card ──────────────────────────── */
-
-function FailureDiagnosisCard({
-  entry,
-  providerNameById,
-  onClear,
-}: {
-  entry: ActivityEntry | null;
-  providerNameById: Map<string, string>;
-  onClear: () => void;
-}) {
-  const failed = entry && entry.status === "failed";
-  const errorType =
-    entry?.type === "run"
-      ? (entry.raw as RunRecord).errorType
-      : entry?.type === "request"
-        ? (entry.raw as RequestLog).errorType
-        : null;
-
-  return (
-    <Surface className="p-5">
-      <SectionHeader label="Failure diagnosis" tone="failure" />
-      {failed && errorType ? (
-        <div className="mt-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <StatusPill label={errorType} tone="failure" />
-            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9aa7b4]">
-              {providerNameById.get(entry!.providerId) ?? entry!.providerId}
-            </span>
-          </div>
-          <p className="text-xs leading-6 text-[#17212b]">
-            {lookupError(errorType).message}
-          </p>
-          {lookupError(errorType).actions.length > 0 ? (
-            <p className="text-[10px] uppercase tracking-[0.12em] text-[#9aa7b4]">
-              Suggested next: {lookupError(errorType).actions[0].label}
-            </p>
-          ) : null}
-        </div>
-      ) : entry ? (
-        <div className="mt-4 space-y-2 text-xs text-[#667785]">
-          <div className="flex items-center gap-2">
-            <StatusPill label={titleCase(entry.status)} tone={statusTone(entry.status)} />
-            <span className="text-[10px] uppercase tracking-[0.12em] text-[#9aa7b4]">
-              {entry.task} · {providerNameById.get(entry.providerId) ?? entry.providerId}
-            </span>
-          </div>
-          <p>This entry is not in a failure state — no diagnosis required.</p>
-        </div>
-      ) : (
-        <p className="mt-4 text-xs text-[#667785]">
-          Select a row to inspect. Failed entries surface the upstream error type and a
-          suggested fix; healthy entries show their status pill for context.
-        </p>
-      )}
-      {entry ? (
-        <button
-          type="button"
-          onClick={onClear}
-          className="mt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#3f7f87]"
-        >
-          Clear selection →
-        </button>
-      ) : null}
-    </Surface>
-  );
-}
+/* ── Failure diagnosis card (removed in v3.5 followup) ──────────── */

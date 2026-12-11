@@ -64,7 +64,7 @@ export function ChatWorkspace({ modelSlot, paramsSlot, extraActionsSlot }: Props
 
   return (
     <div
-      className="flex h-full min-h-[480px] flex-col"
+      className="flex h-full flex-col"
       data-testid="chat-workspace"
     >
       {conversationId && summary && (

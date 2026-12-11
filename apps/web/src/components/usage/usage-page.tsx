@@ -22,6 +22,8 @@ import {
 } from "recharts";
 
 import { Badge } from "@/components/ui/badge";
+import { Pagination } from "@/components/ui/pagination";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   MetricCard,
   SectionHeader,
@@ -138,16 +140,7 @@ type UsageLogDetail = {
 
 // --- Constants -------------------------------------------------------------
 
-type Preset = "today" | "7d" | "30d" | "custom";
-
-const PRESETS: { value: Preset; label: string }[] = [
-  { value: "today", label: "Today" },
-  { value: "7d", label: "7 Days" },
-  { value: "30d", label: "30 Days" },
-  { value: "custom", label: "Custom" },
-];
-
-const CHART_COLORS = ["#6366f1", "#10b981", "#f59e0b", "#ef4444", "#0ea5e9", "#a855f7", "#ec4899"];
+const CHART_COLORS = ["#6fafb9", "#9c5f67", "#e8a861", "#ef4444", "#0ea5e9", "#a855f7", "#ec4899"];
 
 const STATUS_LABELS: Record<string, string> = {
   success: "Success",
@@ -175,27 +168,11 @@ const STATUS_PILL_TONE: Record<string, Tone> = {
 
 type DateRange = { start: string; end: string };
 
-function rangeFor(preset: Preset, custom: DateRange | null): DateRange {
+function rangeForDays(days: number): DateRange {
   const now = new Date();
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
-  if (preset === "custom" && custom?.start && custom?.end) {
-    const startDate = new Date(`${custom.start}T00:00:00`);
-    const endDate = new Date(`${custom.end}T00:00:00`);
-    const endNextDay = new Date(endDate);
-    endNextDay.setDate(endNextDay.getDate() + 1);
-    return { start: startDate.toISOString(), end: endNextDay.toISOString() };
-  }
   const start = new Date(end);
-  if (preset === "today") {
-    start.setDate(start.getDate() - 1);
-  } else if (preset === "7d") {
-    start.setDate(start.getDate() - 7);
-  } else if (preset === "30d") {
-    start.setDate(start.getDate() - 30);
-  } else {
-    // custom with no values yet → default to 7d
-    start.setDate(start.getDate() - 7);
-  }
+  start.setDate(start.getDate() - days);
   return { start: start.toISOString(), end: end.toISOString() };
 }
 
@@ -246,11 +223,10 @@ function formatDay(value: string): string {
 // --- Main page -------------------------------------------------------------
 
 export function UsagePage() {
-  const [preset, setPreset] = useState<Preset>("7d");
-  const [custom, setCustom] = useState<DateRange | null>(null);
+  const [trendDays, setTrendDays] = useState<7 | 30>(7);
   const [selectedLogId, setSelectedLogId] = useState<string | null>(null);
 
-  const range = useMemo(() => rangeFor(preset, custom), [preset, custom]);
+  const range = useMemo(() => rangeForDays(trendDays), [trendDays]);
   const qs = useMemo(() => buildQuery(range), [range]);
 
   const summaryQuery = useQuery({
@@ -275,10 +251,29 @@ export function UsagePage() {
   });
 
   const summary = summaryQuery.data;
-  const daily = dailyQuery.data ?? [];
   const providers = providersQuery.data ?? [];
   const models = modelsQuery.data ?? [];
   const logs = logsQuery.data ?? [];
+
+  // Zero-fill missing days so the chart always shows the full range
+  const daily = useMemo(() => {
+    const raw = dailyQuery.data ?? [];
+    if (raw.length === 0) return raw;
+    const start = new Date(range.start);
+    const end = new Date(range.end);
+    const days: DailyUsage[] = [];
+    const byDate = new Map(raw.map((d) => [d.date.slice(0, 10), d]));
+    for (let d = new Date(start); d < end; d.setDate(d.getDate() + 1)) {
+      const key = d.toISOString().slice(0, 10);
+      const existing = byDate.get(key);
+      if (existing) {
+        days.push(existing);
+      } else {
+        days.push({ date: key, requests: 0, tokens: 0, cost: 0, failedRequests: 0, successRate: 0 });
+      }
+    }
+    return days;
+  }, [dailyQuery.data, range.start, range.end]);
 
   const isLoading =
     summaryQuery.isLoading ||
@@ -298,12 +293,6 @@ export function UsagePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SectionHeader label="Token & cost analytics" tone="signal" />
-        <DateRangeFilter
-          preset={preset}
-          custom={custom}
-          onPresetChange={setPreset}
-          onCustomChange={setCustom}
-        />
       </div>
 
       {isError && (
@@ -317,9 +306,30 @@ export function UsagePage() {
       <Surface>
         <div className="flex items-center justify-between border-b border-[#d7e0ea] px-5 py-3">
           <h2 className="text-sm font-semibold">Daily Usage Trend</h2>
-          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9aa7b4]">
-            {daily.length} {daily.length === 1 ? "day" : "days"}
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9aa7b4]">
+              {daily.length} {daily.length === 1 ? "day" : "days"}
+            </span>
+            <Tabs
+              value={String(trendDays)}
+              onValueChange={(v) => setTrendDays(Number(v) as 7 | 30)}
+            >
+              <TabsList className="h-7 bg-[#f2f6fa] p-0.5">
+                <TabsTrigger
+                  value="7"
+                  className="rounded-sm px-2.5 py-1 text-[11px] data-[state=active]:bg-white data-[state=active]:text-[#17212b] data-[state=active]:shadow-sm"
+                >
+                  7 Days
+                </TabsTrigger>
+                <TabsTrigger
+                  value="30"
+                  className="rounded-sm px-2.5 py-1 text-[11px] data-[state=active]:bg-white data-[state=active]:text-[#17212b] data-[state=active]:shadow-sm"
+                >
+                  30 Days
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
         </div>
         <div className="p-4">
           <DailyTrendChart data={daily} isLoading={dailyQuery.isLoading} />
@@ -379,66 +389,6 @@ export function UsagePage() {
       !logs.length ? (
         <div className="text-xs text-[#9aa7b4]">Loading…</div>
       ) : null}
-    </div>
-  );
-}
-
-// --- Date range filter -----------------------------------------------------
-
-function DateRangeFilter({
-  preset,
-  custom,
-  onPresetChange,
-  onCustomChange,
-}: {
-  preset: Preset;
-  custom: DateRange | null;
-  onPresetChange: (preset: Preset) => void;
-  onCustomChange: (range: DateRange | null) => void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <select
-        aria-label="Date range"
-        className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-        value={preset}
-        onChange={(event) => onPresetChange(event.target.value as Preset)}
-      >
-        {PRESETS.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      {preset === "custom" && (
-        <>
-          <input
-            type="date"
-            aria-label="Start date"
-            className="h-9 rounded-md border border-input bg-background px-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-            value={custom?.start.slice(0, 10) ?? ""}
-            onChange={(event) =>
-              onCustomChange({
-                start: event.target.value ? `${event.target.value}T00:00:00` : "",
-                end: custom?.end ?? "",
-              })
-            }
-          />
-          <span className="text-xs text-muted-foreground">to</span>
-          <input
-            type="date"
-            aria-label="End date"
-            className="h-9 rounded-md border border-input bg-background px-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-            value={custom?.end.slice(0, 10) ?? ""}
-            onChange={(event) =>
-              onCustomChange({
-                start: custom?.start ?? "",
-                end: event.target.value ? `${event.target.value}T00:00:00` : "",
-              })
-            }
-          />
-        </>
-      )}
     </div>
   );
 }
@@ -515,12 +465,12 @@ function DailyTrendChart({ data, isLoading }: { data: DailyUsage[]; isLoading: b
   const [metric, setMetric] = useState<TrendMetric>("requests");
 
   if (isLoading) {
-    return <div className="h-64 animate-pulse rounded bg-muted/40" />;
+    return <div className="h-56 animate-pulse rounded bg-muted/40" />;
   }
 
   if (data.length === 0) {
     return (
-      <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
+      <div className="flex h-56 items-center justify-center text-sm text-muted-foreground">
         No daily data in this range
       </div>
     );
@@ -543,17 +493,17 @@ function DailyTrendChart({ data, isLoading }: { data: DailyUsage[]; isLoading: b
             onClick={() => setMetric(option)}
             className={`h-7 rounded-md border px-2.5 text-xs font-medium transition-colors ${
               metric === option
-                ? "border-primary bg-primary text-primary-foreground"
-                : "bg-background text-muted-foreground hover:text-foreground"
+                ? "border-[#3f7f87]/40 bg-[#6fafb9]/14 text-[#17212b]"
+                : "border-[#d7e0ea] bg-white/70 text-[#667785] hover:text-[#17212b]"
             }`}
           >
             {option[0].toUpperCase() + option.slice(1)}
           </button>
         ))}
       </div>
-      <div className="h-64">
+      <div className="h-56">
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={formatted} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+          <ComposedChart data={formatted} margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
             <XAxis
               dataKey="date"
@@ -758,11 +708,10 @@ function UsageHeatmap({ data, isLoading }: { data: ModelUsage[]; isLoading: bool
               return (
                 <div
                   key={model}
-                  className="flex items-center justify-center rounded-sm px-1 py-1.5 text-[10px] font-medium"
+                  className="flex items-center justify-center rounded-sm px-0.5 py-1 text-[10px] font-medium"
                   style={{
-                    backgroundColor: `hsl(var(--primary) / ${intensity * 0.6})`,
-                    color:
-                      intensity > 0.4 ? "hsl(var(--primary-foreground))" : "hsl(var(--foreground))",
+                    backgroundColor: `rgba(111, 175, 185, ${Math.max(0.08, intensity * 0.85)})`,
+                    color: intensity > 0.4 ? "#17212b" : "#667785",
                   }}
                   title={`${provider} × ${model}: ${count} requests`}
                 >
@@ -946,6 +895,9 @@ function RecentLogsTable({
   isLoading: boolean;
   onSelect: (id: string) => void;
 }) {
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 20;
+
   if (isLoading) {
     return <div className="h-64 animate-pulse rounded bg-muted/40 m-4" />;
   }
@@ -954,6 +906,10 @@ function RecentLogsTable({
       <div className="p-6 text-center text-sm text-muted-foreground">No requests in this range</div>
     );
   }
+
+  const pageCount = Math.max(1, Math.ceil(data.length / PAGE_SIZE));
+  const paged = data.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -975,7 +931,7 @@ function RecentLogsTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
-          {data.map((log) => (
+          {paged.map((log) => (
             <tr
               key={log.id}
               className="cursor-pointer hover:bg-muted/30"
@@ -1015,6 +971,13 @@ function RecentLogsTable({
           ))}
         </tbody>
       </table>
+      <Pagination
+        page={page}
+        pageCount={pageCount}
+        total={data.length}
+        pageSize={PAGE_SIZE}
+        onPageChange={setPage}
+      />
     </div>
   );
 }

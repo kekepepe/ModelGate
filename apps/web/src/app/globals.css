@@ -27,6 +27,58 @@
     --success: 113 18% 56%;
     --warning: 36 51% 56%;
     --info: 218 24% 63%;
+
+    /* redesign palette (light) */
+    --page-bg: #f7f9fc;
+    --page-text: #17212b;
+    --page-text-muted: #667785;
+    --page-text-subtle: #9aa7b4;
+    --page-border: #d7e0ea;
+    --page-border-strong: #c5d2dd;
+    --sidebar-bg: #f3f7fa;
+    --surface-bg: #ffffff;
+    --surface-stripe: #f2f6fa;
+    --surface-elevated: #ffffff;
+    --grid-line: #d7e0ea;
+    --grid-fade: #eef3f7;
+    --shadow-elev: rgba(76, 93, 112, 0.11);
+    --shadow-deep: rgba(76, 93, 112, 0.16);
+    --overlay-scrim: rgba(23, 33, 43, 0.18);
+
+    /* tone accents — identical in light and dark for brand consistency */
+    --tone-signal-fg: #3f7f87;
+    --tone-signal-bg: #6fafb9;
+    --tone-execute-fg: #5f8970;
+    --tone-execute-bg: #86ae95;
+    --tone-review-fg: #766b8f;
+    --tone-review-bg: #a89cbd;
+    --tone-warning-fg: #927746;
+    --tone-warning-bg: #c9a86a;
+    --tone-failure-fg: #9c5f67;
+    --tone-failure-bg: #c9828a;
+    --tone-muted-fg: #667785;
+    --tone-muted-bg: #e9eef4;
+    --tone-muted-line: #d7e0ea;
+  }
+
+  .dark {
+    --page-bg: #0f1419;
+    --page-text: #e6edf3;
+    --page-text-muted: #8b949e;
+    --page-text-subtle: #6e7681;
+    --page-border: #30363d;
+    --page-border-strong: #484f58;
+    --sidebar-bg: #161b22;
+    --surface-bg: #161b22;
+    --surface-stripe: #1c2128;
+    --surface-elevated: #21262d;
+    --grid-line: #21262d;
+    --grid-fade: #161b22;
+    --shadow-elev: rgba(0, 0, 0, 0.4);
+    --shadow-deep: rgba(0, 0, 0, 0.55);
+    --overlay-scrim: rgba(0, 0, 0, 0.6);
+    --tone-muted-bg: #21262d;
+    --tone-muted-line: #30363d;
   }
 }
 

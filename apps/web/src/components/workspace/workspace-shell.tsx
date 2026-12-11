@@ -106,7 +106,7 @@ export function WorkspaceShell() {
   );
 
   return (
-    <div className="space-y-4" data-testid="workspace-shell">
+    <div className="flex h-full flex-col gap-4" data-testid="workspace-shell">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SectionHeader
           label={`${tasks.find((t) => t.id === q.selectedTaskType)?.name ?? "Chat"} · ${q.availableModels.length} models`}
@@ -127,7 +127,7 @@ export function WorkspaceShell() {
       </div>
 
       <div className={cn(
-        "grid gap-5",
+        "grid min-h-0 flex-1 gap-5",
         showSidebar ? "xl:grid-cols-[240px_minmax(0,1fr)]" : "grid-cols-1",
       )}>
         {showSidebar ? (

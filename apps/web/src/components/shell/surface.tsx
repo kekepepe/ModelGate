@@ -65,7 +65,7 @@ export const Surface = forwardRef<HTMLElement, SurfaceProps>(function Surface(
     <section
       ref={ref}
       className={cn(
-        "rounded-[18px] border border-[#d7e0ea] bg-white/88 shadow-[0_18px_60px_rgba(76,93,112,0.11)] backdrop-blur",
+        "rounded-[18px] border border-page-border bg-surface-bg/88 shadow-[0_18px_60px_var(--shadow-elev)] backdrop-blur",
         className,
       )}
     >
@@ -99,7 +99,7 @@ export function StatusPill({
 
 export function RuntimeBadge({ label }: { label: string }) {
   return (
-    <span className="inline-flex h-8 items-center gap-2 rounded-full border border-[#d7e0ea] bg-white/60 px-3 text-[11px] font-semibold text-[#667785]">
+    <span className="inline-flex h-8 items-center gap-2 rounded-full border border-page-border bg-surface-bg/60 px-3 text-[11px] font-semibold text-page-text-muted">
       <span className="h-1.5 w-1.5 rounded-full bg-[#86ae95]" />
       {label}
     </span>
@@ -120,11 +120,11 @@ export function MetricCard({
   const t = tones[tone];
   return (
     <Surface className="p-5">
-      <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#667785]">
+      <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-page-text-muted">
         {label}
       </div>
       <div className="mt-3 text-3xl font-bold tracking-tight">{value}</div>
-      <div className="mt-2 text-xs text-[#667785]">{sub}</div>
+      <div className="mt-2 text-xs text-page-text-muted">{sub}</div>
       <div className={cn("mt-4 h-0.5 w-full rounded-full", t.dot)} />
     </Surface>
   );
@@ -143,7 +143,7 @@ export function CapabilityCard({
 }) {
   const t = tones[tone];
   return (
-    <div className={cn("rounded-2xl border bg-[#f2f6fa]/70 p-4", t.border)}>
+    <div className={cn("rounded-2xl border bg-surface-stripe/70 p-4", t.border)}>
       <div className="flex items-center gap-3">
         <div
           className={cn(
@@ -156,7 +156,7 @@ export function CapabilityCard({
         </div>
         <div>
           <div className="text-sm font-semibold">{title}</div>
-          <div className="mt-1 text-xs text-[#667785]">{sub}</div>
+          <div className="mt-1 text-xs text-page-text-muted">{sub}</div>
         </div>
       </div>
     </div>
@@ -176,7 +176,7 @@ export function SectionHeader({
   return (
     <div className={cn("flex items-center gap-3", className)}>
       <span className={cn("h-0.5 w-7 rounded-full", t.dot)} />
-      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#667785]">
+      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-page-text-muted">
         {label}
       </span>
     </div>
@@ -189,7 +189,7 @@ export function BarMock({
   values?: number[];
 } = {}) {
   return (
-    <div className="flex h-64 items-end gap-4 rounded-2xl border border-[#d7e0ea] bg-[#f2f6fa]/70 px-6 py-5">
+    <div className="flex h-64 items-end gap-4 rounded-2xl border border-page-border bg-surface-stripe/70 px-6 py-5">
       {values.map((value, index) => (
         <div
           key={`${value}-${index}`}
@@ -218,7 +218,7 @@ export function ProviderHeatmap({
   values?: number[][];
 }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-[#d7e0ea] bg-[#f2f6fa]/70 p-4">
+    <div className="overflow-hidden rounded-2xl border border-page-border bg-surface-stripe/70 p-4">
       <div
         className="grid min-w-0 gap-1.5 text-xs"
         style={{ gridTemplateColumns: `72px repeat(${models.length}, minmax(0, 1fr))` }}
@@ -227,7 +227,7 @@ export function ProviderHeatmap({
         {models.map((model) => (
           <div
             key={model}
-            className="truncate text-center font-mono text-[10px] text-[#9aa7b4]"
+            className="truncate text-center font-mono text-[10px] text-page-text-subtle"
             title={model}
           >
             {model}
@@ -236,7 +236,7 @@ export function ProviderHeatmap({
         {providers.map((provider, row) => (
           <div key={provider} className="contents">
             <div
-              className="truncate py-1.5 text-xs font-semibold text-[#667785]"
+              className="truncate py-1.5 text-xs font-semibold text-page-text-muted"
               title={provider}
             >
               {provider}
@@ -267,9 +267,9 @@ export function DataTable({
   rows: string[][];
 }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-[#d7e0ea] bg-white">
+    <div className="overflow-hidden rounded-2xl border border-page-border bg-surface-bg">
       <table className="w-full text-left text-sm">
-        <thead className="bg-[#f2f6fa] text-[10px] uppercase tracking-[0.12em] text-[#9aa7b4]">
+        <thead className="bg-surface-stripe text-[10px] uppercase tracking-[0.12em] text-page-text-subtle">
           <tr>
             {headers.map((header) => (
               <th key={header} className="px-4 py-3 font-semibold">
@@ -278,15 +278,15 @@ export function DataTable({
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#d7e0ea]">
+        <tbody className="divide-y divide-page-border">
           {rows.map((row) => (
-            <tr key={row.join("-")} className="odd:bg-white even:bg-[#f7f9fc]">
+            <tr key={row.join("-")} className="odd:bg-surface-bg even:bg-page-bg">
               {row.map((cell, index) => (
                 <td
                   key={`${cell}-${index}`}
                   className={cn(
                     "px-4 py-3 text-xs",
-                    index === 0 ? "font-semibold text-[#17212b]" : "text-[#667785]",
+                    index === 0 ? "font-semibold text-page-text" : "text-page-text-muted",
                   )}
                 >
                   {cell}
@@ -313,7 +313,7 @@ export function ToolButton({
     <button
       type="button"
       className={cn(
-        "inline-flex h-9 items-center gap-2 rounded-xl border bg-white px-3 text-xs font-semibold",
+        "inline-flex h-9 items-center gap-2 rounded-xl border bg-surface-bg px-3 text-xs font-semibold",
         tones[tone].border,
         tones[tone].text,
       )}
@@ -361,8 +361,8 @@ export function ActionButton({
 
 export function MiniStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-[#d7e0ea] bg-[#f2f6fa] p-3">
-      <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9aa7b4]">
+    <div className="rounded-xl border border-page-border bg-surface-stripe p-3">
+      <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-page-text-subtle">
         {label}
       </div>
       <div className="mt-2 truncate font-mono text-xs font-semibold">{value}</div>
@@ -373,10 +373,10 @@ export function MiniStat({ label, value }: { label: string; value: string }) {
 export function InfoRow({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9aa7b4]">
+      <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-page-text-subtle">
         {label}
       </div>
-      <div className="mt-2 text-sm leading-6 text-[#17212b]">{value}</div>
+      <div className="mt-2 text-sm leading-6 text-page-text">{value}</div>
     </div>
   );
 }

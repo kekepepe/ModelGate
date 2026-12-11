@@ -1,9 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { MessageSquare, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { conversationApi, type ConversationView } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +31,10 @@ export function ConversationSidebar({ activeConversationId, onSelect, onNewChat 
   });
 
   const conversations = conversationsQuery.data ?? [];
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
+  const pageCount = Math.max(1, Math.ceil(conversations.length / PAGE_SIZE));
+  const paged = conversations.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <div
@@ -56,7 +62,7 @@ export function ConversationSidebar({ activeConversationId, onSelect, onNewChat 
           </div>
         ) : (
           <div className="space-y-0.5">
-            {conversations.map((conv) => (
+            {paged.map((conv) => (
               <ConversationItem
                 key={conv.id}
                 conversation={conv}
@@ -68,6 +74,14 @@ export function ConversationSidebar({ activeConversationId, onSelect, onNewChat 
           </div>
         )}
       </div>
+      <Pagination
+        page={page}
+        pageCount={pageCount}
+        total={conversations.length}
+        pageSize={PAGE_SIZE}
+        onPageChange={setPage}
+        compact
+      />
     </div>
   );
 }

@@ -43,6 +43,21 @@ const config: Config = {
         success: "hsl(var(--success))",
         warning: "hsl(var(--warning))",
         info: "hsl(var(--info))",
+        page: {
+          bg: "var(--page-bg)",
+          text: "var(--page-text)",
+          "text-muted": "var(--page-text-muted)",
+          "text-subtle": "var(--page-text-subtle)",
+          border: "var(--page-border)",
+          "border-strong": "var(--page-border-strong)",
+        },
+        sidebar: { bg: "var(--sidebar-bg)" },
+        surface: {
+          bg: "var(--surface-bg)",
+          stripe: "var(--surface-stripe)",
+          elevated: "var(--surface-elevated)",
+        },
+        grid: { line: "var(--grid-line)", fade: "var(--grid-fade)" },
       },
       borderRadius: {
         lg: "var(--radius)",

@@ -15,7 +15,7 @@ export function ModeTabs({
   const enabledTasks = tasks.filter((t) => !t.disabled);
 
   return (
-    <div className="mb-8 flex justify-center">
+    <div className="flex justify-center">
       <Tabs value={selectedTaskType} onValueChange={onSelect}>
         <TabsList className="bg-muted/50">
           {enabledTasks.map((task) => {
