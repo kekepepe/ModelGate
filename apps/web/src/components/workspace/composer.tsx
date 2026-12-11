@@ -49,7 +49,7 @@ export function Composer({
   };
 
   return (
-    <div className="border-t bg-card" data-testid="chat-composer">
+    <div className="border-t border-[#d7e0ea] bg-white/40" data-testid="chat-composer">
       {modelSlot ? <div className="border-b">{modelSlot}</div> : null}
 
       <div className="px-4 pt-3">

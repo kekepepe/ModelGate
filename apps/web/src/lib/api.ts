@@ -1,3 +1,5 @@
+import type { Provider } from "@/types/model";
+
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api";
 
 export class ApiError extends Error {
@@ -336,3 +338,68 @@ export const conversationApi = {
   ) => putData<ConversationView>(`/conversations/${id}`, body),
   delete: (id: string) => deleteData<{ id: string; status: string }>(`/conversations/${id}`),
 };
+
+// ── Provider / Model CRUD V3.7 ───────────────────────────────────────────
+
+export interface CreateCustomModelInput {
+  id?: string;
+  displayName: string;
+  providerModelName: string;
+  contextWindow?: number;
+  maxOutputTokens?: number;
+}
+
+export interface CreateProviderBody {
+  name: string;
+  baseUrl: string;
+  adapter: string;
+  metadata?: Record<string, unknown>;
+  models: CreateCustomModelInput[];
+}
+
+export interface UpdateProviderBody {
+  name?: string;
+  baseUrl?: string;
+  adapter?: string;
+  enabled?: boolean;
+  metadata?: Record<string, unknown>;
+}
+
+export interface CreateProviderResponse {
+  provider: Provider;
+  models: Array<{ id: string; displayName: string; providerModelName: string }>;
+}
+
+export const providerApi = {
+  create: (body: CreateProviderBody) =>
+    postData<CreateProviderResponse>("/providers", body),
+  update: (id: string, body: UpdateProviderBody) =>
+    patchData<Provider>(`/providers/${id}`, body),
+  delete: (id: string) => deleteData<{ id: string; status: string }>(`/providers/${id}`),
+  createModels: (id: string, models: CreateCustomModelInput[]) =>
+    postData<Array<{ id: string; displayName: string; providerModelName: string }>>(
+      `/providers/${id}/models`,
+      models,
+    ),
+};
+
+export const modelApi = {
+  delete: (id: string) => deleteData<{ id: string; status: string }>(`/models/${id}`),
+};
+
+export async function patchData<T>(path: string, body: unknown): Promise<T> {
+  const envelope = await apiPatch<ApiEnvelope<T>>(path, body);
+  return envelope.data;
+}
+
+async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw await buildApiError(response);
+  }
+  return response.json() as Promise<T>;
+}

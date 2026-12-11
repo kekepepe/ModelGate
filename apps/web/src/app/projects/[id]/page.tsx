@@ -4,10 +4,15 @@ import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Trash2, X } from "lucide-react";
+import { ArrowLeft, Loader2, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
+import {
+  ActionButton,
+  StatusPill,
+  Surface,
+  type Tone,
+} from "@/components/shell/surface";
 import {
   Dialog,
   DialogContent,
@@ -27,9 +32,6 @@ import {
   type ProjectRunStatus,
   type ProjectRunDetails,
   type ArtifactView,
-  type AgentRunView,
-  type ProjectTaskView,
-  type PatchApplyResponse,
 } from "@/lib/api";
 
 interface Budget {
@@ -39,21 +41,21 @@ interface Budget {
   maxContextFiles?: number;
 }
 
-function statusToTone(status: ProjectRunStatus): StatusTone {
+function statusToTone(status: ProjectRunStatus): Tone {
   switch (status) {
     case "running":
     case "pending":
-      return "running";
+      return "signal";
     case "awaiting_approval":
-      return "warn";
+      return "warning";
     case "validation_failed":
-      return "warn";
+      return "review";
     case "completed":
-      return "ready";
+      return "execute";
     case "failed":
     case "budget_exceeded":
     case "cancelled":
-      return "failed";
+      return "failure";
     default:
       return "muted";
   }
@@ -143,36 +145,41 @@ export default function ProjectDetailPage({ params }: PageProps) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
+      <Surface className="flex items-center gap-2 p-5 text-sm text-[#667785]">
         <Loader2 className="h-4 w-4 animate-spin" /> Loading project run…
-      </div>
+      </Surface>
     );
   }
 
   if (!data) {
-    return <div className="p-6 text-sm text-muted-foreground">Project run not found.</div>;
+    return (
+      <Surface className="p-5 text-sm text-[#667785]">Project run not found.</Surface>
+    );
   }
 
   const { projectRun: pr, tasks, agentRuns, artifacts } = data;
 
   return (
-    <div className="space-y-6 p-6" data-testid="project-detail">
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-2">
+    <div className="space-y-6" data-testid="project-detail">
+      <Surface className="flex flex-wrap items-start justify-between gap-4 p-5">
+        <div className="min-w-0 space-y-2">
           <Link
             href="/projects"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            className="inline-flex items-center gap-1 text-xs text-[#667785] hover:text-[#17212b]"
           >
             <ArrowLeft className="h-3 w-3" /> Back to projects
           </Link>
-          <h1 className="text-2xl font-semibold tracking-tight">{pr.title || pr.goal}</h1>
-          <p className="text-sm text-muted-foreground">{pr.goal}</p>
-          <div className="flex items-center gap-2">
-            <StatusPill tone={statusToTone(pr.status)} data-testid="project-status">
-              {pr.status.replace("_", " ")}
-            </StatusPill>
+          <h1 className="text-2xl font-semibold tracking-tight text-[#17212b]">
+            {pr.title || pr.goal}
+          </h1>
+          <p className="text-sm text-[#667785]">{pr.goal}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill
+              label={pr.status.replace("_", " ")}
+              tone={statusToTone(pr.status)}
+            />
             {pr.errorMessage && (
-              <span className="text-xs text-destructive" data-testid="error-message">
+              <span className="text-xs text-[#9c5f67]" data-testid="error-message">
                 {pr.errorMessage}
               </span>
             )}
@@ -180,44 +187,38 @@ export default function ProjectDetailPage({ params }: PageProps) {
         </div>
         <div className="flex items-center gap-2">
           {pr.status === "running" || pr.status === "awaiting_approval" ? (
-            <Button
-              variant="outline"
-              size="sm"
+            <ActionButton
+              label="Cancel"
+              tone="warning"
               onClick={() => cancelMut.mutate()}
-              disabled={cancelMut.isPending}
-              data-testid="cancel-button"
-            >
-              <X className="mr-1 h-3 w-3" /> Cancel
-            </Button>
+            />
           ) : null}
-          <Button
-            variant="ghost"
-            size="sm"
+          <ActionButton
+            label="Delete"
+            tone="failure"
             onClick={() => setDeleteOpen(true)}
-            disabled={deleteMut.isPending}
-            data-testid="delete-button"
-            className="text-destructive hover:text-destructive"
-          >
-            <Trash2 className="mr-1 h-3 w-3" /> Delete
-          </Button>
+          />
         </div>
-      </div>
+      </Surface>
 
-      <BudgetMeter usage={pr.usage} budget={pr.budget as Budget | null} />
+      <Surface className="p-5">
+        <BudgetMeter usage={pr.usage} budget={pr.budget as Budget | null} />
+      </Surface>
 
       {pr.status === "awaiting_approval" && tasks.length > 0 && (
-        <TaskTreeApproval
-          tasks={tasks}
-          artifacts={artifacts}
-          isPatchMode={(pr.mode || "") === "patch" || pr.mode === "apply_with_approval"}
-          onApprove={(selectedIds, fileApprovals) =>
-            approveMut.mutate({ taskIds: selectedIds, fileApprovals })
-          }
-          isSubmitting={approveMut.isPending}
-        />
+        <Surface className="p-5">
+          <TaskTreeApproval
+            tasks={tasks}
+            artifacts={artifacts}
+            isPatchMode={(pr.mode || "") === "patch" || pr.mode === "apply_with_approval"}
+            onApprove={(selectedIds, fileApprovals) =>
+              approveMut.mutate({ taskIds: selectedIds, fileApprovals })
+            }
+            isSubmitting={approveMut.isPending}
+          />
+        </Surface>
       )}
 
-      {/* 70/30 layout: Flow Graph + Inspector */}
       {(() => {
         const selectedAgentRun = agentRuns.find((a) => a.id === selectedAgentId) ?? null;
         const selectedTask = selectedAgentRun?.taskId
@@ -228,51 +229,52 @@ export default function ProjectDetailPage({ params }: PageProps) {
           : [];
 
         return (
-          <div className="flex gap-3" style={{ height: "70vh" }}>
-            <div className="w-[70%] min-w-0">
-              <AgentBoard
-                agentRuns={agentRuns}
-                tasks={tasks}
-                artifacts={artifacts}
-                onArtifactClick={setSelectedArtifact}
-                onAgentClick={(run) => setSelectedAgentId(run.id)}
-                onNodeSelect={(run) => setSelectedAgentId(run.id)}
-                selectedAgentId={selectedAgentId}
-                mode={pr.mode}
-                round={pr.round}
-                stopReason={pr.stopReason}
-                stopRound={pr.stopRound}
-                maxRounds={
-                  (pr.budget as Record<string, unknown> | null)?.maxRounds as number | undefined
-                }
-              />
-            </div>
-            <div className="w-[30%] min-w-0">
-              <AgentRunInspector
-                agentRun={selectedAgentRun}
-                task={selectedTask}
-                artifacts={selectedArtifacts}
-                projectStatus={pr.status}
-                mode={pr.mode ?? undefined}
-                isRetrying={retryWorkerMut.isPending || retryPlannerMut.isPending}
-                onRetry={() => {
-                  if (selectedAgentRun?.role === "planner" || selectedAgentRun?.role === "intake") {
-                    retryPlannerMut.mutate();
-                  } else if (selectedAgentRun?.taskId) {
-                    retryWorkerMut.mutate(selectedAgentRun.taskId);
+          <Surface className="p-3">
+            <div className="flex gap-3" style={{ height: "70vh" }}>
+              <div className="w-[70%] min-w-0">
+                <AgentBoard
+                  agentRuns={agentRuns}
+                  tasks={tasks}
+                  artifacts={artifacts}
+                  onArtifactClick={setSelectedArtifact}
+                  onAgentClick={(run) => setSelectedAgentId(run.id)}
+                  onNodeSelect={(run) => setSelectedAgentId(run.id)}
+                  selectedAgentId={selectedAgentId}
+                  mode={pr.mode}
+                  round={pr.round}
+                  stopReason={pr.stopReason}
+                  stopRound={pr.stopRound}
+                  maxRounds={
+                    (pr.budget as Record<string, unknown> | null)?.maxRounds as number | undefined
                   }
-                }}
-              />
+                />
+              </div>
+              <div className="w-[30%] min-w-0">
+                <AgentRunInspector
+                  agentRun={selectedAgentRun}
+                  task={selectedTask}
+                  artifacts={selectedArtifacts}
+                  projectStatus={pr.status}
+                  mode={pr.mode ?? undefined}
+                  isRetrying={retryWorkerMut.isPending || retryPlannerMut.isPending}
+                  onRetry={() => {
+                    if (selectedAgentRun?.role === "planner" || selectedAgentRun?.role === "intake") {
+                      retryPlannerMut.mutate();
+                    } else if (selectedAgentRun?.taskId) {
+                      retryWorkerMut.mutate(selectedAgentRun.taskId);
+                    }
+                  }}
+                />
+              </div>
             </div>
-          </div>
+          </Surface>
         );
       })()}
 
-      {/* Table View: Debug & Cost Analysis */}
-      <div className="space-y-2">
+      <Surface className="p-5">
         <button
           type="button"
-          className="flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+          className="mb-3 flex items-center gap-1 text-sm font-semibold text-[#667785] hover:text-[#17212b]"
           onClick={() => setTableExpanded(!tableExpanded)}
         >
           {tableExpanded ? "▾" : "▸"} Debug & Cost Analysis
@@ -285,7 +287,7 @@ export default function ProjectDetailPage({ params }: PageProps) {
             onRowClick={(ar) => setSelectedAgentId(ar.id)}
           />
         ) : null}
-      </div>
+      </Surface>
 
       <ArtifactDrawer
         artifact={selectedArtifact}
@@ -317,7 +319,7 @@ export default function ProjectDetailPage({ params }: PageProps) {
               entries. This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
-          {deleteError && <p className="text-sm text-destructive">{deleteError}</p>}
+          {deleteError && <p className="text-sm text-[#9c5f67]">{deleteError}</p>}
           <DialogFooter>
             <Button
               type="button"

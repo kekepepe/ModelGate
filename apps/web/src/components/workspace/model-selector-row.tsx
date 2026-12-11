@@ -79,8 +79,10 @@ export function ModelSelectorRow({
   const usage = selectedModel ? usageByModel.get(selectedModel.id) : undefined;
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
-      <span className="text-xs text-muted-foreground">Model:</span>
+    <div className="flex flex-wrap items-center gap-2 border-b border-[#d7e0ea] bg-[#f2f6fa]/70 px-5 py-3">
+      <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9aa7b4]">
+        Model
+      </span>
 
       <Select value={selectedModelId ?? undefined} onValueChange={onSelectModel}>
         <SelectTrigger

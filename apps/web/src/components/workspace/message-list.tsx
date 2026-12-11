@@ -33,7 +33,7 @@ export function MessageList({ messages }: { messages: ChatMessage[] }) {
   if (messages.length === 0) {
     return (
       <div
-        className="flex h-full min-h-[320px] flex-col items-center justify-center px-6 text-center"
+        className="flex h-full flex-col items-center justify-center px-6 text-center"
         data-testid="chat-empty-state"
       >
         <div className="text-base font-medium text-foreground/80">Start a conversation</div>
@@ -47,7 +47,7 @@ export function MessageList({ messages }: { messages: ChatMessage[] }) {
   return (
     <div
       ref={containerRef}
-      className={cn("flex h-full min-h-[320px] flex-col gap-3 overflow-y-auto px-4 py-4")}
+      className={cn("flex h-full flex-col gap-3 overflow-y-auto px-4 py-4")}
       data-testid="chat-message-list"
     >
       {messages.map((m) =>

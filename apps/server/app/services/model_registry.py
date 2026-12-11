@@ -1,4 +1,5 @@
 import json
+import time
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ class ProviderConfig(BaseModel):
     env_key: str | None = Field(default=None, alias="envKey")
     adapter: str
     enabled: bool
+    source: str = "seed"
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -72,6 +74,7 @@ class ModelConfig(BaseModel):
     is_async: bool = Field(alias="async")
     enabled: bool
     params_schema: str = Field(alias="paramsSchema")
+    source: str = "seed"
     adapter_config: dict[str, Any] = Field(default_factory=dict, alias="adapterConfig")
 
 
@@ -80,24 +83,132 @@ class RegistryValidationError(ValueError):
 
 
 class ModelRegistry:
+    _DB_TTL = 5  # seconds
+
     def __init__(self, config_dir: Path | None = None):
         self.config_dir = config_dir or Path.cwd() / "configs"
+        # TTL cache for DB reads
+        self._providers_cache_ts: float = 0.0
+        self._models_cache_ts: float = 0.0
+        self._providers_cache: list[dict] = []
+        self._models_cache: list[dict] = []
 
     def _load_json(self, filename: str):
         with (self.config_dir / filename).open("r", encoding="utf-8") as file:
             return json.load(file)
 
+    # ── Seed JSON (immutable, used by validate() + sync_registry_to_db) ──
+
     @cached_property
-    def providers(self) -> list[dict]:
+    def _seed_providers(self) -> list[dict]:
         return self._load_json("providers.json")
+
+    @cached_property
+    def _seed_models(self) -> list[dict]:
+        return self._load_json("models.json")
+
+    # ── Runtime: DB-first read with TTL ──────────────────────────────────
+
+    @property
+    def providers(self) -> list[dict]:
+        if time.monotonic() - self._providers_cache_ts < self._DB_TTL:
+            return self._providers_cache
+        self._providers_cache = self._read_providers_from_db()
+        self._providers_cache_ts = time.monotonic()
+        return self._providers_cache
+
+    @property
+    def models(self) -> list[dict]:
+        if time.monotonic() - self._models_cache_ts < self._DB_TTL:
+            return self._models_cache
+        self._models_cache = self._read_models_from_db()
+        self._models_cache_ts = time.monotonic()
+        return self._models_cache
+
+    def invalidate(self) -> None:
+        """Clear TTL cache so the next `.providers` / `.models` access reads from DB."""
+        self._providers_cache_ts = 0.0
+        self._models_cache_ts = 0.0
+
+    def _read_providers_from_db(self) -> list[dict]:
+        try:
+            from app.db.session import SessionLocal
+        except Exception:
+            return self._seed_providers  # DB not available, fall back to seed JSON
+
+        try:
+            with SessionLocal() as session:
+                from app.db.models import Provider as ProviderRow
+
+                rows = session.query(ProviderRow).all()
+        except Exception:
+            return self._seed_providers  # DB not initialised, fall back to seed JSON
+
+        if not rows:
+            return self._seed_providers  # DB empty (pre-seed or failed boot), fall back to seed
+
+        return [
+            {
+                "id": row.id,
+                "name": row.name,
+                "baseUrl": row.base_url,
+                "authType": row.auth_type,
+                "envKey": row.env_key,
+                "adapter": row.adapter,
+                "enabled": row.enabled,
+                "source": row.source,
+                "metadata": row.metadata_json or {},
+            }
+            for row in rows
+        ]
+
+    def _read_models_from_db(self) -> list[dict]:
+        try:
+            from app.db.session import SessionLocal
+        except Exception:
+            return self._seed_models
+
+        try:
+            with SessionLocal() as session:
+                from app.db.models import Model as ModelRow
+
+                rows = session.query(ModelRow).all()
+        except Exception:
+            return self._seed_models
+
+        if not rows:
+            return self._seed_models
+
+        result = []
+        for row in rows:
+            metadata = dict(row.metadata_json or {})
+            d = {
+                "id": row.id,
+                "officialModelName": row.official_model_name,
+                "displayName": row.display_name,
+                "provider": row.provider_id,
+                "category": row.category,
+                "runtime": row.runtime,
+                "capabilities": row.capabilities or [],
+                "inputTypes": row.input_types or [],
+                "outputTypes": row.output_types or [],
+                "taskTypes": row.task_types or [],
+                "contextWindow": row.context_window,
+                "maxOutputTokens": metadata.pop("maxOutputTokens", None),
+                "async": row.is_async,
+                "enabled": row.enabled,
+                "paramsSchema": row.params_schema_id,
+                "source": row.source,
+                "adapterConfig": metadata,
+            }
+            result.append(d)
+        return result
+
+    # ── Static config (never user-mutated, safe as cached_property) ─────
 
     @cached_property
     def capabilities(self) -> list[str]:
         return self._load_json("capabilities.json")
-
-    @cached_property
-    def models(self) -> list[dict]:
-        return self._load_json("models.json")
 
     @cached_property
     def task_types(self) -> list[dict]:
@@ -107,7 +218,7 @@ class ModelRegistry:
     def param_schemas(self) -> list[dict]:
         return self._load_json("param-schemas.json")
 
-    @cached_property
+    @property
     def provider_configs(self) -> list[ProviderConfig]:
         return [ProviderConfig.model_validate(provider) for provider in self.providers]
 
@@ -119,11 +230,11 @@ class ModelRegistry:
     def param_schema_configs(self) -> list[ParamSchemaConfig]:
         return [ParamSchemaConfig.model_validate(schema) for schema in self.param_schemas]
 
-    @cached_property
+    @property
     def model_configs(self) -> list[ModelConfig]:
         return [ModelConfig.model_validate(model) for model in self.models]
 
-    @cached_property
+    @property
     def providers_by_id(self) -> dict[str, ProviderConfig]:
         return {provider.id: provider for provider in self.provider_configs}
 
@@ -136,11 +247,19 @@ class ModelRegistry:
         return {schema.id: schema for schema in self.param_schema_configs}
 
     def validate(self) -> None:
+        """Validate seed JSON (called once at startup before DB is seeded)."""
         errors: list[str] = []
+        # Validate seed data, not DB reads
+        seed_provider_configs = [
+            ProviderConfig.model_validate(p) for p in self._seed_providers
+        ]
+        seed_model_configs = [
+            ModelConfig.model_validate(m) for m in self._seed_models
+        ]
         self._validate_unique(
-            "providers", [provider.id for provider in self.provider_configs], errors
+            "providers", [provider.id for provider in seed_provider_configs], errors
         )
-        self._validate_unique("models", [model.id for model in self.model_configs], errors)
+        self._validate_unique("models", [model.id for model in seed_model_configs], errors)
         self._validate_unique(
             "task-types", [task_type.id for task_type in self.task_type_configs], errors
         )
@@ -149,7 +268,7 @@ class ModelRegistry:
         )
 
         capabilities = set(self.capabilities)
-        provider_ids = set(self.providers_by_id)
+        seed_provider_ids = {p.id for p in seed_provider_configs}
         task_type_ids = set(self.task_types_by_id)
         param_schema_ids = set(self.param_schemas_by_id)
 
@@ -168,8 +287,8 @@ class ModelRegistry:
                 errors,
             )
 
-        for model in self.model_configs:
-            if model.provider not in provider_ids:
+        for model in seed_model_configs:
+            if model.provider not in seed_provider_ids:
                 errors.append(f"model {model.id} references unknown provider: {model.provider}")
             if model.params_schema not in param_schema_ids:
                 errors.append(
@@ -250,7 +369,10 @@ class ModelRegistry:
         available: list[dict] = []
         hidden: list[dict] = []
 
-        for raw_model, model in zip(self.models, self.model_configs, strict=True):
+        # Snapshot models once to avoid TTL drift between two independent property calls.
+        raw_models = self.models
+        all_model_configs = [ModelConfig.model_validate(m) for m in raw_models]
+        for raw_model, model in zip(raw_models, all_model_configs):
             reasons = self._get_hidden_reasons(
                 model=model,
                 task_type=task_type,

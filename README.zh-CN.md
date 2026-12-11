@@ -1,5 +1,7 @@
 # ModelGate
 
+> **项目状态：On Hold（2026-12-11）。** 本轮开发已结项。项目初心、完成功能、待办和保留版本见[项目结项报告](docs/PROJECT_CLOSEOUT.md)。
+
 > 本地优先的多模型 AI 工作台，统一接入 token plan 类厂商和多 Agent 项目运行。
 
 **[English](README.md)** · **[简体中文](README.zh-CN.md)**
@@ -43,12 +45,12 @@ Seedance 等）统一在一套具备能力感知的 UI、一条共享 Activity �
 ## 当前范围
 
 - **无登录。** 单用户、本地。
-- **本地存储。** Postgres + Redis + 文件系统。S3 风格的对象存储已经做了 feature flag，随时可开。
+- **本地存储。** Postgres + Redis + 文件系统。存储适配层为后续对象存储实现保留了接口。
 - **统一工作界面。** Sidebar 已包含 Overview、Playground、Models、Usage、Activity、Projects、API Keys、Settings。
 - **先做聊天/代码/文档模型。** 支持视觉的模型已经能直接吃图，模型注册表按能力过滤。
 - **多模型对比。** Chat 兼容任务可从 Playground 和模型管理流程进入 Compare。
 - **Project Mode。** 多 Agent 项目运行支持规划、审批、Worker 执行、Artifacts、Patch Mode、Controlled Auto 验证，以及删除/取消流程。
-- **已覆盖厂商：** Xiaomi MiMo、MiniMax、火山引擎 Coding Plan。火山引擎 Seedance 视频生成由 `MODELGATE_ENABLE_SEEDANCE=true` 开关控制，代码完整，默认关闭。
+- **已覆盖厂商：** Xiaomi MiMo、MiniMax、火山引擎 Coding Plan。火山引擎 Seedance 视频生成由 `ENABLE_SEEDANCE=true` 开关控制，默认关闭。
 - **仍然不做：** 托管 SaaS、多租户鉴权、OpenAI 兼容入站代理端点、MCP Server 模式、云端同步 API Key。这些不属于本地优先版本的边界。
 
 当前进度见 [`docs/04-开发管理/项目总TODO.md`](docs/04-开发管理/项目总TODO.md)，
@@ -67,7 +69,7 @@ FastAPI ── ChatRuntime ─── ProviderAdapter ──► MiMo / MiniMax / 
        └── GenerationRuntime ──┴───► 异步 (Celery worker)
                        │
                        ▼
-Postgres · Redis · 存储 Adapter (本地, 可平替 S3)
+Postgres · Redis · 本地存储 Adapter
 ```
 
 完整请求流、数据模型、部署拓扑见 [`docs/02-技术设计/ArchitectureOverview.md`](docs/02-技术设计/ArchitectureOverview.md)。
@@ -143,7 +145,7 @@ API Keys 页是接入厂商的入口。Key 在保存时即被加密为 AES-256-G
 ```bash
 cp .env.example .env
 # 至少填一个厂商 API key（例如 MIMO_API_KEY=… 或 MINIMAX_API_KEY=…）
-# 可选：MODELGATE_ENABLE_SEEDANCE=true 开启火山引擎 Seedance 视频生成
+# 可选：ENABLE_SEEDANCE=true 开启火山引擎 Seedance 视频生成
 # 可选：MODELGATE_SECRET_KEY=<随机 32+ 字符> 启用 provider key 加密存储
 ```
 

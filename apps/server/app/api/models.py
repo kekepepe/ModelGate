@@ -1,9 +1,16 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
-from app.db.models import FileRecord
+from app.db.models import (
+    FileRecord,
+    GenerationTask,
+    Model as ModelRow,
+    RequestLog,
+    Run,
+    UsageLog,
+)
 from app.db.session import get_db
 from app.services.model_registry import model_registry
 
@@ -29,6 +36,34 @@ async def get_model(model_id: str):
     return {"data": serialize_model(model_registry.get_model(model_id))}
 
 
+@router.delete("/{model_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_model(model_id: str, db: Session = Depends(get_db)):
+    model = db.get(ModelRow, model_id)
+    if model is None:
+        raise AppError("MODEL_NOT_FOUND", f"Model not found: {model_id}", 404)
+    if model.source != "user":
+        raise AppError(
+            "MODEL_SEED_PROTECTED",
+            "Seed models cannot be deleted.",
+            status_code=409,
+        )
+    # FK guard: refuse if any historical row references this model
+    for table in (Run, GenerationTask, RequestLog, UsageLog):
+        col = getattr(table, "model_id", None)
+        if col is None:
+            continue
+        if db.query(table).filter(col == model_id).first() is not None:
+            raise AppError(
+                "MODEL_IN_USE",
+                "Model has historical runs / logs; cannot delete.",
+                status_code=409,
+            )
+    db.delete(model)
+    db.commit()
+    model_registry.invalidate()
+    return None
+
+
 @router.post("/recommend")
 async def recommend_models(input_data: RecommendModelsInput, db: Session = Depends(get_db)):
     input_types = _apply_file_input_types(input_data=input_data, db=db)
@@ -52,7 +87,7 @@ def serialize_model(model: dict) -> dict:
     public_adapter_config = {
         key: value
         for key, value in adapter_config.items()
-        if key in {"protocol", "disabledReason", "reservedForFutureVersion"}
+        if key in {"protocol", "disabledReason", "reservedForFutureVersion", "providerModelName"}
     }
     return {
         "id": model["id"],
@@ -69,6 +104,7 @@ def serialize_model(model: dict) -> dict:
         "async": model["async"],
         "enabled": model["enabled"],
         "paramsSchema": model["paramsSchema"],
+        "source": model.get("source", "seed"),
         "adapterConfig": public_adapter_config,
     }
 

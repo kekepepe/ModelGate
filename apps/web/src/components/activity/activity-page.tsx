@@ -11,14 +11,14 @@ import type { Provider, RequestLog, RunRecord } from "@/types/model";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { StatusPill, type StatusTone } from "@/components/ui/status-pill";
-import { PageHeader } from "@/components/layout/page-header";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { MetricCard, SectionHeader, StatusPill, Surface, type Tone } from "@/components/shell/surface";
+import { Pagination } from "@/components/ui/pagination";
 
 type ActivityEntry = {
   id: string;
@@ -45,6 +45,8 @@ export function ActivityPage() {
   const [providerFilter, setProviderFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 20;
 
   const compareGroupId = searchParams.get("compareGroupId");
 
@@ -146,6 +148,13 @@ export function ActivityPage() {
     return r;
   }, [entries, search, statusFilter, typeFilter, providerFilter, compareGroupId]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, typeFilter, providerFilter]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
   const rerunMutation = useMutation({
     mutationFn: (run: RunRecord) =>
       postData<RunRecord>("/chat/runs", {
@@ -171,150 +180,201 @@ export function ActivityPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Activity"
-        description="Unified view of runs, generation tasks, and request logs."
-      />
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          placeholder="Search id / provider / model / requestId..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="h-9 max-w-sm"
-        />
-        <select
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-          aria-label="Type filter"
-        >
-          <option value="">All Types</option>
-          <option value="run">Run</option>
-          <option value="request">Request</option>
-        </select>
-        <select
-          value={providerFilter}
-          onChange={(e) => setProviderFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-          aria-label="Provider filter"
-        >
-          <option value="">All Providers</option>
-          {providers.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-          aria-label="Status filter"
-        >
-          <option value="">All Status</option>
-          <option value="completed">Completed</option>
-          <option value="running">Running</option>
-          <option value="queued">Queued</option>
-          <option value="failed">Failed</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
-        {compareGroupId ? (
-          <span className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/5 px-2 py-1 text-xs">
-            Group: {compareGroupId.slice(0, 8)}…
-            <button
-              type="button"
-              className="ml-0.5 text-muted-foreground hover:text-foreground"
-              onClick={() => {
-                const nextParams = new URLSearchParams(searchParams.toString());
-                nextParams.delete("compareGroupId");
-                router.replace(`${pathname}${nextParams.toString() ? `?${nextParams}` : ""}`, {
-                  scroll: false,
-                });
-              }}
-              aria-label="Clear compare group filter"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        ) : null}
-        {search || typeFilter || providerFilter || statusFilter ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-9 text-xs"
-            onClick={() => {
-              setSearch("");
-              setTypeFilter("");
-              setProviderFilter("");
-              setStatusFilter("");
-            }}
-          >
-            <X className="mr-1 h-3 w-3" /> Clear
-          </Button>
-        ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SectionHeader label="Unified runs & request logs" tone="signal" />
+        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#9aa7b4]">
+          {filtered.length} entries
+        </span>
       </div>
 
-      <div className="rounded-lg border bg-card">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-muted/40">
-              <tr>
-                <Th>Time</Th>
-                <Th>Type</Th>
-                <Th>Task</Th>
-                <Th>Provider</Th>
-                <Th>Model</Th>
-                <Th>Status</Th>
-                <Th>Latency</Th>
-                <Th>Record ID</Th>
-                <Th>Actions</Th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {filtered.slice(0, 100).map((entry) => (
-                <tr key={entry.id} className="h-11 hover:bg-muted/30">
-                  <Td className="whitespace-nowrap text-xs text-muted-foreground">
-                    {formatTime(entry.time)}
-                  </Td>
-                  <Td className="text-[11px] uppercase text-muted-foreground">{entry.type}</Td>
-                  <Td className="text-xs">{entry.task}</Td>
-                  <Td className="text-xs">
-                    {providerNameById.get(entry.providerId) ?? entry.providerId ?? "—"}
-                  </Td>
-                  <Td className="font-mono text-[11px]">{entry.modelId || "—"}</Td>
-                  <Td>
-                    <StatusPill tone={statusTone(entry.status)} className="text-[10px]">
-                      {titleCase(entry.status)}
-                    </StatusPill>
-                  </Td>
-                  <Td className="text-xs text-muted-foreground">
-                    {entry.latencyMs != null ? `${entry.latencyMs}ms` : "—"}
-                  </Td>
-                  <Td className="font-mono text-[11px] text-muted-foreground">
-                    {entry.id.length > 18 ? `${entry.id.slice(0, 18)}…` : entry.id}
-                  </Td>
-                  <Td>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs"
-                      onClick={() => setSelected(entry)}
-                    >
-                      View
-                    </Button>
-                  </Td>
-                </tr>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          label="Runs"
+          value={String(runs.length)}
+          sub="Last 100 in history"
+          tone="signal"
+        />
+        <MetricCard
+          label="Requests"
+          value={String(logs.length)}
+          sub="Provider request logs"
+          tone="execute"
+        />
+        <MetricCard
+          label="Failed"
+          value={String(entries.filter((e) => e.status === "failed").length)}
+          sub="Across runs and requests"
+          tone="failure"
+        />
+        <MetricCard
+          label="Avg latency"
+          value={
+            entries.filter((e) => e.latencyMs != null).length > 0
+              ? `${Math.round(
+                  entries
+                    .filter((e) => e.latencyMs != null)
+                    .reduce((sum, e) => sum + (e.latencyMs ?? 0), 0) /
+                    entries.filter((e) => e.latencyMs != null).length,
+                )}ms`
+              : "—"
+          }
+          sub="Request logs only"
+          tone="review"
+        />
+      </div>
+
+      <div className="grid gap-4">
+        <Surface className="flex flex-col">
+          <div className="flex flex-wrap items-center gap-2 border-b border-[#d7e0ea] px-5 py-3">
+            <Input
+              type="search"
+              placeholder="Search id / provider / model / requestId..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-9 max-w-sm"
+            />
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className="h-9 rounded-md border border-[#d7e0ea] bg-white px-2 text-sm"
+              aria-label="Type filter"
+            >
+              <option value="">All Types</option>
+              <option value="run">Run</option>
+              <option value="request">Request</option>
+            </select>
+            <select
+              value={providerFilter}
+              onChange={(e) => setProviderFilter(e.target.value)}
+              className="h-9 rounded-md border border-[#d7e0ea] bg-white px-2 text-sm"
+              aria-label="Provider filter"
+            >
+              <option value="">All Providers</option>
+              {providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
               ))}
-            </tbody>
-          </table>
-        </div>
-        {filtered.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            No activity entries match your filters.
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-9 rounded-md border border-[#d7e0ea] bg-white px-2 text-sm"
+              aria-label="Status filter"
+            >
+              <option value="">All Status</option>
+              <option value="completed">Completed</option>
+              <option value="running">Running</option>
+              <option value="queued">Queued</option>
+              <option value="failed">Failed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            {compareGroupId ? (
+              <span className="inline-flex items-center gap-1 rounded-md border border-[#6fafb9]/45 bg-[#6fafb9]/10 px-2 py-1 text-xs">
+                Group: {compareGroupId.slice(0, 8)}…
+                <button
+                  type="button"
+                  className="ml-0.5 text-[#9aa7b4] hover:text-[#3f7f87]"
+                  onClick={() => {
+                    const nextParams = new URLSearchParams(searchParams.toString());
+                    nextParams.delete("compareGroupId");
+                    router.replace(
+                      `${pathname}${nextParams.toString() ? `?${nextParams}` : ""}`,
+                      { scroll: false },
+                    );
+                  }}
+                  aria-label="Clear compare group filter"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ) : null}
+            {search || typeFilter || providerFilter || statusFilter ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9 text-xs"
+                onClick={() => {
+                  setSearch("");
+                  setTypeFilter("");
+                  setProviderFilter("");
+                  setStatusFilter("");
+                }}
+              >
+                <X className="mr-1 h-3 w-3" /> Clear
+              </Button>
+            ) : null}
           </div>
-        ) : null}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#f2f6fa] text-[10px] uppercase tracking-[0.12em] text-[#9aa7b4]">
+                <tr>
+                  <Th>Time</Th>
+                  <Th>Type</Th>
+                  <Th>Task</Th>
+                  <Th>Provider</Th>
+                  <Th>Model</Th>
+                  <Th>Status</Th>
+                  <Th>Latency</Th>
+                  <Th>Record ID</Th>
+                  <Th>Actions</Th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#d7e0ea]">
+                {paged.map((entry) => (
+                  <tr
+                    key={entry.id}
+                    className="h-11 odd:bg-white even:bg-[#f7f9fc] hover:bg-[#f2f6fa]/60"
+                  >
+                    <Td className="whitespace-nowrap text-xs text-[#9aa7b4]">
+                      {formatTime(entry.time)}
+                    </Td>
+                    <Td className="text-[10px] uppercase tracking-[0.12em] text-[#9aa7b4]">
+                      {entry.type}
+                    </Td>
+                    <Td className="text-xs text-[#17212b]">{entry.task}</Td>
+                    <Td className="text-xs text-[#667785]">
+                      {providerNameById.get(entry.providerId) ?? entry.providerId ?? "—"}
+                    </Td>
+                    <Td className="font-mono text-[11px] text-[#17212b]">{entry.modelId || "—"}</Td>
+                    <Td>
+                      <StatusPill label={titleCase(entry.status)} tone={statusTone(entry.status)} />
+                    </Td>
+                    <Td className="text-xs text-[#667785]">
+                      {entry.latencyMs != null ? `${entry.latencyMs}ms` : "—"}
+                    </Td>
+                    <Td className="font-mono text-[11px] text-[#9aa7b4]">
+                      {entry.id.length > 18 ? `${entry.id.slice(0, 18)}…` : entry.id}
+                    </Td>
+                    <Td>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() => setSelected(entry)}
+                      >
+                        View
+                      </Button>
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {filtered.length === 0 ? (
+            <div className="p-8 text-center text-sm text-[#667785]">
+              No activity entries match your filters.
+            </div>
+          ) : null}
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            total={filtered.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPage}
+          />
+        </Surface>
       </div>
 
       <DetailDrawer
@@ -371,24 +431,22 @@ function DetailDrawer({
   const log = entry?.type === "request" ? (entry.raw as RequestLog) : null;
 
   return (
-    <Sheet
+    <Dialog
       open={open}
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
     >
-      <SheetContent side="right" className="w-[480px] overflow-y-auto sm:w-[520px]">
-        <SheetHeader>
-          <SheetTitle>{entry?.type === "run" ? "Run details" : "Request log"}</SheetTitle>
-          <SheetDescription className="font-mono text-xs">{entry?.id}</SheetDescription>
-        </SheetHeader>
+      <DialogContent className="max-w-4xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{entry?.type === "run" ? "Run details" : "Request log"}</DialogTitle>
+          <DialogDescription className="font-mono text-xs">{entry?.id}</DialogDescription>
+        </DialogHeader>
 
         {entry ? (
-          <div className="mt-6 space-y-4 text-sm">
-            <div className="flex flex-wrap gap-2">
-              <StatusPill tone={statusTone(entry.status)} className="text-[11px]">
-                {titleCase(entry.status)}
-              </StatusPill>
+          <div className="mt-4 space-y-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill label={titleCase(entry.status)} tone={statusTone(entry.status)} />
               <span className="text-xs text-muted-foreground">{entry.task}</span>
               <span className="text-xs text-muted-foreground">
                 · {providerNameById.get(entry.providerId) ?? entry.providerId ?? "—"}
@@ -401,7 +459,7 @@ function DetailDrawer({
             {run ? <RunDetail run={run} /> : null}
             {log ? <LogDetail log={log} /> : null}
 
-            <div className="flex flex-wrap gap-2 pt-2">
+            <div className="flex flex-wrap gap-2 pt-1">
               {run ? (
                 <Button size="sm" onClick={() => onRerun(run)} disabled={rerunPending}>
                   <RotateCcw className="mr-1 h-3.5 w-3.5" />
@@ -442,14 +500,14 @@ function DetailDrawer({
             ) : null}
           </div>
         ) : null}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 function RunDetail({ run }: { run: RunRecord }) {
   return (
-    <div className="space-y-3">
+    <div className="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)]">
       <Section title="Summary">
         <DetailRow label="Run ID" value={run.id} copyable />
         <DetailRow label="Task type" value={run.taskType} />
@@ -463,16 +521,18 @@ function RunDetail({ run }: { run: RunRecord }) {
           <DetailRow label="Details" value={run.errorMessage} />
         ) : null}
       </Section>
-      <Block label="Input" value={run.input} />
-      <Block label="Params" value={run.params} />
-      <Block label="Output" value={run.output} />
+      <div className="grid gap-3 md:grid-cols-3">
+        <Block label="Input" value={run.input} />
+        <Block label="Params" value={run.params} />
+        <Block label="Output" value={run.output} />
+      </div>
     </div>
   );
 }
 
 function LogDetail({ log }: { log: RequestLog }) {
   return (
-    <div className="space-y-3">
+    <div className="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)]">
       <Section title="Summary">
         <DetailRow label="Log ID" value={log.id} copyable />
         <DetailRow label="Provider" value={log.providerId} />
@@ -493,8 +553,10 @@ function LogDetail({ log }: { log: RequestLog }) {
         ) : null}
         {log.createdAt ? <DetailRow label="Time" value={log.createdAt} /> : null}
       </Section>
-      <Block label="Request" value={log.request} />
-      <Block label="Response" value={log.response} />
+      <div className="grid gap-3 md:grid-cols-2">
+        <Block label="Request" value={log.request} />
+        <Block label="Response" value={log.response} />
+      </div>
     </div>
   );
 }
@@ -552,7 +614,7 @@ function Block({ label, value }: { label: string; value: unknown }) {
       <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
         {label}
       </div>
-      <pre className="max-h-48 overflow-auto rounded-md bg-muted/50 p-3 text-[11px] leading-relaxed">
+      <pre className="max-h-32 overflow-auto rounded-md bg-muted/50 p-2 text-[11px] leading-relaxed">
         {text}
       </pre>
     </div>
@@ -561,19 +623,19 @@ function Block({ label, value }: { label: string; value: unknown }) {
 
 /* ── helpers ──────────────────────────────────────────── */
 
-function statusTone(status: string): StatusTone {
+function statusTone(status: string): Tone {
   switch (status) {
     case "completed":
     case "success":
-      return "ready";
+      return "execute";
     case "running":
-      return "running";
+      return "signal";
     case "queued":
-      return "queued";
+      return "review";
     case "failed":
-      return "failed";
+      return "failure";
     case "cancelled":
-      return "warn";
+      return "warning";
     default:
       return "muted";
   }
@@ -592,3 +654,5 @@ function formatTime(value: string) {
     return value;
   }
 }
+
+/* ── Failure diagnosis card (removed in v3.5 followup) ──────────── */

@@ -8,6 +8,7 @@ export type Provider = {
   adapter: string;
   configured?: boolean;
   keySource?: "local" | "env" | null;
+  source?: "seed" | "user";
   metadata?: Record<string, unknown>;
 };
 
@@ -27,6 +28,7 @@ export type ModelInfo = {
   async: boolean;
   paramsSchema: string;
   enabled: boolean;
+  source?: "seed" | "user";
   adapterConfig?: Record<string, unknown>;
 };
 
