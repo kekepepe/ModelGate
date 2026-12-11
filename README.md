@@ -1,5 +1,7 @@
 # ModelGate
 
+> **Project status: On Hold (2026-12-11).** Active development has ended. See the [project closeout](docs/PROJECT_CLOSEOUT.md) for the original goals, completion status, and preserved snapshot.
+
 > Local-first multi-model AI workspace for token plan APIs and agentic project runs.
 
 **[English](README.md)** · **[简体中文](README.zh-CN.md)**
@@ -43,8 +45,7 @@ leaked key. ModelGate collapses all of that:
 ## Current scope
 
 - **No login.** Single user, local.
-- **Local storage.** Postgres + Redis + filesystem. (S3-style storage is
-  feature-flagged and ready to enable.)
+- **Local storage.** Postgres + Redis + filesystem. The storage adapter allows a future object-storage implementation.
 - **Unified work surface.** Overview, Playground, Models, Usage, Activity,
   Projects, API Keys, and Settings are available in the sidebar.
 - **Chat / coding / document models first.** Vision-capable models can
@@ -56,8 +57,7 @@ leaked key. ModelGate collapses all of that:
   deletion/cancel flows.
 - **Providers in scope.** Xiaomi MiMo, MiniMax, Volcengine Coding Plan.
   Volcengine Seedance video generation is gated by
-  `MODELGATE_ENABLE_SEEDANCE=true` and is fully implemented but
-  off by default.
+  `ENABLE_SEEDANCE=true` and is off by default.
 - **What is still out of scope.** Hosted SaaS, multi-tenant auth, an
   OpenAI-compatible inbound proxy endpoint, MCP server mode, and cloud key
   sync are intentionally not part of the local-first release.
@@ -80,7 +80,7 @@ FastAPI ── ChatRuntime ─── ProviderAdapter ──► MiMo / MiniMax / 
        └── GenerationRuntime ──┴───► async (Celery worker)
                        │
                        ▼
-Postgres · Redis · Storage Adapter (local now, S3-ready)
+Postgres · Redis · Local storage adapter
 ```
 
 Read [`docs/02-技术设计/ArchitectureOverview.md`](docs/02-技术设计/ArchitectureOverview.md)
@@ -163,7 +163,7 @@ connectivity without leaving the page.
 ```bash
 cp .env.example .env
 # Fill in at least one provider API key (e.g. MIMO_API_KEY=… or MINIMAX_API_KEY=…)
-# Optional: set MODELGATE_ENABLE_SEEDANCE=true to enable Volcengine Seedance video generation
+# Optional: set ENABLE_SEEDANCE=true to enable Volcengine Seedance video generation
 # Optional: set MODELGATE_SECRET_KEY=<random 32+ chars> for encrypted provider secret storage
 ```
 
